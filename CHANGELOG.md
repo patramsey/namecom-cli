@@ -9,6 +9,11 @@ Releases before `0.2.0` predate this file. Their notes are on the
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-28
+
+Adds `domain tld-pricing` and the search, list and register options the
+API already had, and fixes what the v0.6.1 smoke test found.
+
 Output a script might notice:
 
 - An integer flag takes decimal only: `--limit 010`, `--ttl 0o777`,
@@ -20,6 +25,15 @@ Output a script might notice:
   sends the same body as before.
 - A malformed `domain register --tld-requirement` is a usage error
   (`"type":"usage"`, exit 2), not an API error (exit 1).
+- The JSON error envelope has no top-level `hint`; read `error.hint`.
+- `dnssec create` without a terminal needs `--yes`
+  (`"type":"confirmation_required"`, exit 2).
+- `order refund` and `order refund --dry-run` refuse an item marked
+  `isRefundable: false` (`"type":"usage"`, exit 2). The dry run's JSON
+  gains a `refund` key.
+- `domain get -o tsv` gains a last row, `Locks`.
+- A `-o tsv` list with more pages prints a note on stderr.
+- `dns sync`'s plan line for an update names the record as it will be.
 
 ### Fixed
 - `domain set-ns` kept only the last of several `--ns` flags, and since it
@@ -49,8 +63,6 @@ Output a script might notice:
 - `--debug` writes each request and response as one block, so the headers
   of requests sent in parallel (`status`, `domain get A B`) no longer
   interleave.
-- `dns sync`'s plan line for a CNAME update named the old target in its
-  heading, so it read as though the record stayed.
 
 ### Added
 - `domain tld-pricing` lists what each TLD costs to register, renew,
@@ -75,6 +87,16 @@ Output a script might notice:
   `order list --type` (#383). With `--years`, register and renew are
   totals for the term; the API prices a transfer for one year, and the
   table labels it so.
+- `email delete --if-exists` succeeds, with `"changed": false`, when the
+  mailbox has no forwarding, as `dns delete --if-exists` and `url delete
+  --if-exists` do; a domain not in the account still fails. It reads the
+  domain's forwardings list first: one more request when the mailbox is
+  there.
+- `order refund --dry-run` says what would be refunded and for how much:
+  a `Would refund: $35.98 for acme.io registration (order 42, item 7)`
+  line on stderr, from the order it already read.
+
+### Changed
 - The error envelope no longer has a top-level `hint` beside `error`, as
   0.5.3 announced (#314). Read `error.hint`, which is unchanged (#382).
 - `dnssec create` now asks first, as `domain set-ns` does: without a
@@ -91,14 +113,6 @@ Output a script might notice:
 - `dns sync`'s plan heads an update line with the record as it will be,
   not as it is: `update A www → 192.0.2.1 (TTL 3600) [id 2]: ttl 300 →
   3600`. The changes after the colon, and JSON, are unchanged.
-- `email delete --if-exists` succeeds, with `"changed": false`, when the
-  mailbox has no forwarding, as `dns delete --if-exists` and `url delete
-  --if-exists` do; a domain not in the account still fails. It reads the
-  domain's forwardings list first: one more request when the mailbox is
-  there.
-- `order refund --dry-run` says what would be refunded and for how much:
-  a `Would refund: $35.98 for acme.io registration (order 42, item 7)`
-  line on stderr, from the order it already read.
 
 ## [0.6.1] - 2026-11-27
 
@@ -3079,7 +3093,10 @@ and no command changes what it sends to the API.
   [#9](https://github.com/patramsey/namecom-cli/pull/9) and
   [#10](https://github.com/patramsey/namecom-cli/pull/10) for the commits.
 
-[Unreleased]: https://github.com/patramsey/namecom-cli/compare/v0.5.6...HEAD
+[Unreleased]: https://github.com/patramsey/namecom-cli/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/patramsey/namecom-cli/compare/v0.6.1...v0.7.0
+[0.6.1]: https://github.com/patramsey/namecom-cli/compare/v0.6.0...v0.6.1
+[0.6.0]: https://github.com/patramsey/namecom-cli/compare/v0.5.6...v0.6.0
 [0.5.6]: https://github.com/patramsey/namecom-cli/compare/v0.5.5...v0.5.6
 [0.5.5]: https://github.com/patramsey/namecom-cli/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/patramsey/namecom-cli/compare/v0.5.3...v0.5.4
