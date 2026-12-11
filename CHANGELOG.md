@@ -9,6 +9,12 @@ Releases before `0.2.0` predate this file. Their notes are on the
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-10
+
+Rebuilds v0.7.0 with Go 1.26.12 and `golang.org/x/net` v0.64.0 for new
+advisories, with updated dependencies. No command changes what it sends
+to the API or what it prints.
+
 ### Security
 - The Go toolchain moves to 1.26.12 and `golang.org/x/net` to v0.64.0 for
   `GO-2026-7049`, where an HTTP/2 connection through an HTTPS proxy could
@@ -16,6 +22,10 @@ Releases before `0.2.0` predate this file. Their notes are on the
   in IDNA processing, which the CLI reaches through hostnames it is given.
   `GO-2026-7052` (`httputil.ReverseProxy`) is fixed by the same `x/net`
   update; `namecom` does not use it. Building now needs Go 1.26.12.
+
+### Changed
+- Dependency updates: `charmbracelet/bubbletea` v1.3.11, `huh` v1.0.1,
+  `lipgloss` v1.1.1 and `x/ansi` v0.12.0.
 
 ## [0.7.0] - 2026-11-28
 
@@ -3101,7 +3111,8 @@ and no command changes what it sends to the API.
   [#9](https://github.com/patramsey/namecom-cli/pull/9) and
   [#10](https://github.com/patramsey/namecom-cli/pull/10) for the commits.
 
-[Unreleased]: https://github.com/patramsey/namecom-cli/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/patramsey/namecom-cli/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/patramsey/namecom-cli/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/patramsey/namecom-cli/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/patramsey/namecom-cli/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/patramsey/namecom-cli/compare/v0.5.6...v0.6.0
