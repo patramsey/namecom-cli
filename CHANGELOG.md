@@ -9,6 +9,14 @@ Releases before `0.2.0` predate this file. Their notes are on the
 
 ## [Unreleased]
 
+### Security
+- The Go toolchain moves to 1.26.12 and `golang.org/x/net` to v0.64.0 for
+  `GO-2026-7049`, where an HTTP/2 connection through an HTTPS proxy could
+  be pooled under the target's address, and `GO-2026-7051`, excessive CPU
+  in IDNA processing, which the CLI reaches through hostnames it is given.
+  `GO-2026-7052` (`httputil.ReverseProxy`) is fixed by the same `x/net`
+  update; `namecom` does not use it. Building now needs Go 1.26.12.
+
 ## [0.7.0] - 2026-11-28
 
 Adds `domain tld-pricing` and the search, list and register options the
