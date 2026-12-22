@@ -9,6 +9,12 @@ Releases before `0.2.0` predate this file. Their notes are on the
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-22
+
+DNS records can be edited without an ID, undone, and checked against the
+nameservers that serve them. Adds a guide and a command list for scripts and
+AI agents, and per-profile limits on writes and prices.
+
 Output a script might notice:
 
 - `config show` and `auth status` have `readOnly`, `readOnlySource`,
@@ -71,6 +77,8 @@ Output a script might notice:
 - Flags and commands other tools use are answered with ours: `--value` and
   `--content` with `--answer`, `--name` with `--host`, `--json` with
   `-o json`, `domain info` with `domain get` (#397).
+- Dependency updates: `core-api-go` v1.37.0, `gojq` v0.12.21, `x/ansi`
+  v0.12.1 and the `golang.org/x` modules.
 
 ## [0.7.1] - 2026-12-10
 
@@ -3174,7 +3182,8 @@ and no command changes what it sends to the API.
   [#9](https://github.com/patramsey/namecom-cli/pull/9) and
   [#10](https://github.com/patramsey/namecom-cli/pull/10) for the commits.
 
-[Unreleased]: https://github.com/patramsey/namecom-cli/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/patramsey/namecom-cli/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/patramsey/namecom-cli/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/patramsey/namecom-cli/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/patramsey/namecom-cli/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/patramsey/namecom-cli/compare/v0.6.0...v0.6.1
