@@ -139,6 +139,7 @@ func (w *waiter) wait(rec, old *coreapigo.Record) error {
 	defer cancel()
 
 	start := time.Now()
+	deadline, _ := ctx.Deadline()
 	total := len(w.servers)
 	spin := out.StartSpinner(fmt.Sprintf("Waiting for %s to serve it…", serverCount(total)))
 	defer spin.Stop()
@@ -148,8 +149,9 @@ func (w *waiter) wait(rec, old *coreapigo.Record) error {
 	for {
 		left, now := w.round(ctx, pending, rtype, fqdn, rec, old)
 		// A round the timeout cut short says only that; what the round
-		// before it found is what to report.
-		if ctx.Err() == nil || states == nil {
+		// before it found is what to report. The clock is read too: a query's
+		// network deadline can pass a moment before ctx says it has ended.
+		if (ctx.Err() == nil && time.Now().Before(deadline)) || states == nil {
 			states = now
 		}
 		if len(left) == 0 {
