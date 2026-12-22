@@ -120,6 +120,14 @@ therefore needs `--yes`. A flag the command would otherwise prompt for is
 documented with `cmdutil.PromptedRequired` and, off a terminal, refused with
 `cmdutil.RequiredFlags`, which also exits 2.
 
+A command that writes DNS records also records them for `dns undo`, through
+`recording` in `cmd/dns/recording.go`: `start` right before the first request,
+`applied` after each that worked, `finish` with the error. A change whose
+outcome is not certain is recorded as `unknown`, and `dns undo` settles it by
+reading the zone. A journal that cannot be written warns and never stops the
+write. Under `go test` the journal's default location is refused; `TestMain`
+sets `NAMECOM_STATE_DIR` for the packages that write DNS records.
+
 ## JSON output
 
 The README's [JSON contract](README.md#json-contract) is a promise to

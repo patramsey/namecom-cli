@@ -843,6 +843,9 @@ func isAuthStatus(cmd *cobra.Command) bool {
 
 // skipClientInit returns true for commands that don't need API credentials.
 func skipClientInit(cmd *cobra.Command) bool {
+	if cmd.Annotations[cmdutil.LocalAnnotation] != "" {
+		return true
+	}
 	for c := cmd; c != nil; c = c.Parent() {
 		switch c.Name() {
 		// completion and help emit static text. Requiring credentials for them

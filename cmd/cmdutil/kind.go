@@ -79,6 +79,18 @@ func Confirms(cmd *cobra.Command) bool { return cmd.Annotations[ConfirmsAnnotati
 // CostsMoney reports whether cmd can charge the account.
 func CostsMoney(cmd *cobra.Command) bool { return cmd.Annotations[CostsMoneyAnnotation] == "true" }
 
+// LocalAnnotation marks a command that sends no request, so that root builds
+// no API client for it: its token is not needed, and token_cmd does not run.
+const LocalAnnotation = "namecom_local"
+
+// MarkLocal marks cmd as sending no request.
+func MarkLocal(cmd *cobra.Command) {
+	if cmd.Annotations == nil {
+		cmd.Annotations = map[string]string{}
+	}
+	cmd.Annotations[LocalAnnotation] = "true"
+}
+
 // Kind returns cmd's kind: KindWrite, KindList, or "" for a read.
 func Kind(cmd *cobra.Command) string { return cmd.Annotations[KindAnnotation] }
 

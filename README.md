@@ -164,7 +164,7 @@ namecom open mycoolstartup.com
 | Group | Commands |
 |---|---|
 | `domain` | `list` `get` `search` `check` `register` `renew` `lock` `autorenew` `privacy` `set-ns` `contacts` `auth-code` `pricing` `tld-pricing` `update` `claims` `requirements` |
-| `dns` | `list` `create` `update` `delete` `export` `import` `sync` |
+| `dns` | `list` `create` `update` `delete` `export` `import` `sync` `undo` `history` |
 | `dnssec` | `list` `get` `create` `delete` |
 | `transfer` | `list` `get` `create` `cancel` `eligibility` `internal-in` `cancel-outbound` |
 | `email` | `list` `get` `create` `update` `delete` |
@@ -206,7 +206,8 @@ namecom domain autorenew on acme.io                       # never let it expire
 ```bash
 namecom dns list acme.io
 namecom dns create acme.io --type CNAME --host www --answer acme.io.
-namecom dns update acme.io 12345 --answer 5.6.7.8
+namecom dns update acme.io --host www --type A --answer 5.6.7.8   # or pass the record's ID
+namecom dns undo acme.io                                  # put back what that replaced
 namecom dns export acme.io --zone > acme.io.zone           # export as BIND zone file
 namecom dns list acme.io --host www                       # only the records at www
 ```
@@ -230,6 +231,16 @@ namecom dns sync acme.io --file acme.io.zone --prune       #    ...also deleting
   and run it again.
 - The file can be a BIND zone or the JSON `dns export` writes. In CI,
   `--dry-run -o json` prints the plan, and `--yes` skips the confirmation.
+
+**Undo a DNS change.** Every `dns` command that changes records keeps what it
+replaced, on your computer:
+
+- `dns undo` shows its plan, asks, and reverts the last change. Run it again
+  to step further back.
+- It refuses when the records have changed since. CAA records cannot be
+  created through the API, so a deleted one is not restored.
+- `dns history` lists the last 50 changes per domain. See `namecom dns undo
+  --help`; `NAMECOM_STATE_DIR` moves the record of them.
 
 For scripts that add or remove single records, `dns create --if-not-exists`,
 `dns delete --if-exists` and `dns import --skip-existing` succeed when the
@@ -344,7 +355,7 @@ terminal:
   `domain privacy off`, `domain autorenew on` and `off`, and `domain update`
   making any of those three changes
 - `email create` and `url create --host` when they would replace records
-- `dns sync` with changes to apply, `auth login` replacing a saved profile,
+- `dns sync` and `dns undo` with changes to apply, `auth login` replacing a saved profile,
   and `namecom api` with any method but GET and HEAD
 
 In a script or a pipe there is no one to ask, so these exit 2
@@ -521,7 +532,9 @@ of them is a breaking change and is called out in the
 - **`dns sync`** prints what it did: `{"domain", "changed", "applied": [ … ],
   "unchanged"}`. When a change fails, that document still goes to stdout,
   with `failed` (and `outcomeUnknown: true` when it may have gone through)
-  and `notAttempted`, and the error envelope goes to stderr.
+  and `notAttempted`, and the error envelope goes to stderr. **`dns undo`**
+  prints the same, and the same dry run, with the change it reverts as
+  `undoes` and the CAA records it could not bring back as `notRestored`.
 - **Warnings** — a list that stopped at its first page when neither `--page`
   nor `--limit` was given, a `--base-url` or `NAMECOM_BASE_URL` that is not
   name.com, duplicate IDs dropped from `order refund`, records created before
@@ -554,7 +567,7 @@ of them is a breaking change and is called out in the
   | `auth` | Credentials missing, failing or rejected, a config file that cannot be used, or access denied (HTTP 401, or a 403 about the account or its IP address; a 403 about the domain itself, such as "The domain is expired.", is `api`) | 3 |
   | `not_found` | HTTP 404 | 4 |
   | `rate_limited` | HTTP 429, after the CLI's own retries | 5 |
-  | `conflict` | The thing already exists (the API answers a duplicate DNS record with a 400 that says so), or HTTP 409, which the API uses for a reused idempotency key | 1 |
+  | `conflict` | The thing already exists (the API answers a duplicate DNS record with a 400 that says so), or HTTP 409, which the API uses for a reused idempotency key, or `dns undo` found the records changed since (`details.conflicts` lists them) | 1 |
   | `aborted` | A confirmation was declined or a prompt cancelled | 1 |
   | `network` | No HTTP response: a timeout, or a connection that failed | 1 |
   | `unavailable` | `domain check --exit-status` found a name that is not available, or `domain register` was given one; nothing failed | 1 |
@@ -644,6 +657,7 @@ export NAMECOM_READ_ONLY=true      # refuse every change to the account
 export NAMECOM_PROFILE=staging     # select a profile
 export NAMECOM_CONFIG=~/namecom-ci.yaml    # use this file instead of the default
 export NAMECOM_BASE_URL=http://127.0.0.1:8080  # a local stub; --base-url overrides it
+export NAMECOM_STATE_DIR=~/namecom-state   # where 'dns undo' keeps past DNS changes
 export NAMECOM_NO_UPDATE_NOTIFIER=1        # never print the "new release" notice
 namecom domain list
 ```

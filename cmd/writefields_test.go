@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 func writeInvocations(t *testing.T) map[string]struct {
 	args   []string
 	routes map[string]reply
+	first  []string // a command run before it, against the same stub
 } {
 	t.Helper()
 	dir := t.TempDir()
@@ -34,6 +36,7 @@ func writeInvocations(t *testing.T) map[string]struct {
 	type inv = struct {
 		args   []string
 		routes map[string]reply
+		first  []string
 	}
 	return map[string]inv{
 		"domain register":                   {args: []string{"domain", "register", "new.com", "--years", "1"}},
@@ -54,6 +57,8 @@ func writeInvocations(t *testing.T) map[string]struct {
 		"dns delete, two":                   {args: []string{"dns", "delete", "example.com", "42", "43"}},
 		"dns import":                        {args: []string{"dns", "import", "example.com", "--file", recordsFile}},
 		"dns sync":                          {args: []string{"dns", "sync", "example.com", "--file", recordsFile}},
+		"dns undo":                          {args: []string{"dns", "undo", "example.com"}, routes: createdRecord, first: createRecord},
+		"dns undo, already back":            {args: []string{"dns", "undo", "example.com"}, first: createRecord},
 		"dnssec create":                     {args: []string{"dnssec", "create", "example.com", "--algorithm", "8", "--digest-type", "2", "--key-tag", "12345", "--digest", strings.Repeat("ab", 32)}},
 		"dnssec delete":                     {args: []string{"dnssec", "delete", "example.com", "abc123"}},
 		"email create":                      {args: []string{"email", "create", "example.com", "info", "--to", "you@example.org"}},
@@ -76,6 +81,30 @@ func writeInvocations(t *testing.T) map[string]struct {
 		"config use":                        {args: []string{"config", "use", "work"}},
 		"auth logout":                       {args: []string{"auth", "logout"}},
 	}
+}
+
+// undoesRow is the row of `dns undo`'s TSV naming the change it reverted.
+var undoesRow = regexp.MustCompile(`(?m)^undoes\t.*"command":"dns create".*$`)
+
+// createRecord makes a change `dns undo` can revert, and createdRecord is the
+// zone holding the record it made.
+var (
+	createRecord  = []string{"dns", "create", "example.com", "--type", "A", "--host", "www", "--answer", "192.0.2.44", "--yes"}
+	createdRecord = map[string]reply{"GET /core/v1/domains/example.com/records": {200, `{"records":[` + stubRecord(42) + `,` + stubRecord(44) + `],"totalCount":2,"lastPage":1}`}}
+)
+
+// runFirst runs first, a command another depends on, against the stub at url,
+// and returns how many requests the stub has then seen.
+func runFirst(t *testing.T, url string, first []string, requests func() []string) int {
+	t.Helper()
+	if first == nil {
+		return 0
+	}
+	resetFlags(t, first)
+	if _, stderr, code := runContract(t, append([]string{"--base-url", url}, first...)...); code != 0 {
+		t.Fatalf("namecom %v: exit %d: %s", first, code, stderr)
+	}
+	return len(requests())
 }
 
 // writeCommandsNotRun are the write commands writeInvocations leaves out.
@@ -167,11 +196,12 @@ func TestWriteResultKeys(t *testing.T) {
 				t.Helper()
 				// Each run has its own config: auth logout removes the profile.
 				withConfig(t, loneProfile)
-				resetFlags(t, inv.args)
 				srv, requests := apiStub(t, inv.routes)
+				n := runFirst(t, srv.URL, inv.first, requests)
+				resetFlags(t, inv.args)
 				args := append(append([]string{"--base-url", srv.URL, "--yes"}, extra...), inv.args...)
 				stdout, stderr, code := runContract(t, args...)
-				return stdout, stderr, code, requests()
+				return stdout, stderr, code, requests()[n:]
 			}
 			declared := cmdutil.ResultKeys(mustFind(t, inv.args))
 
@@ -203,6 +233,8 @@ func TestWriteResultKeys(t *testing.T) {
 			}
 
 			picked, stderr, code, _ := run("-o", "tsv", "--fields", strings.Join(tkeys, ","))
+			// Each run undoes a change of its own.
+			picked, tsvOut = undoesRow.ReplaceAllString(picked, ""), undoesRow.ReplaceAllString(tsvOut, "")
 			if code != 0 || picked != tsvOut {
 				t.Errorf("--fields %s -o tsv: exit %d, want 0 and the TSV without --fields\n got: %q\nwant: %q\nstderr: %s",
 					strings.Join(tkeys, ","), code, picked, tsvOut, stderr)

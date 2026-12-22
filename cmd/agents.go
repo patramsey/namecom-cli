@@ -70,10 +70,13 @@ Recipes:
     namecom dns list example.com --all --fields id,type,host,answer -o tsv
     namecom dns list example.com --type TXT --host www -q
 
-  Add, change and delete a record. The flags make a second run harmless:
+  Add, change and delete a record, by host and type or by ID:
     namecom dns create example.com --type A --host www --answer 192.0.2.1 --if-not-exists
-    namecom dns update example.com 42 --answer 192.0.2.2
+    namecom dns update example.com --host www --type A --answer 192.0.2.2
     namecom dns delete example.com 42 --if-exists --yes
+
+  Take back the last DNS change made from this computer:
+    namecom dns undo example.com --dry-run
 
   Many records at once, from a zone file. Read the plan before applying:
     namecom dns export example.com --zone
