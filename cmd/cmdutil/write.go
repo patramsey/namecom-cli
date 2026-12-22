@@ -45,6 +45,11 @@ type Write[B any] struct {
 	// mode. It changes nothing else.
 	Quote *output.Quote
 
+	// Price is what a purchase would charge, from LimitPrice, for the
+	// profile's max_price. A purchase without one is refused when there is a
+	// max_price, so forgetting it cannot let one through (#398).
+	Price *float64
+
 	// Balance, when set, is the account-balance lookup a purchase started
 	// with StartBalance. The confirmation line and the dry-run quote carry
 	// the balance when it arrived; a failed lookup leaves both as they were.
@@ -74,6 +79,9 @@ var confirmFunc = Confirm
 // RunWrite runs the dry-run / confirm / send sequence every mutating command
 // shares, in the one order that is correct:
 //
+// Before any of it, a write the profile's limits refuse is an error, or a
+// warning under --dry-run.
+//
 //  1. Under --dry-run it prints the request and returns sent=false. It never
 //     prompts — a dry run in CI has no terminal, and asking a human to
 //     approve something that will not happen is noise — and never calls send.
@@ -86,6 +94,10 @@ var confirmFunc = Confirm
 // Callers render their result only when sent && err == nil.
 func RunWrite[B any](cmd *cobra.Command, w Write[B], send func(ctx context.Context, body B) error) (sent bool, err error) {
 	out := Out(cmd)
+
+	if err := checkWriteLimits(cmd, w.Method, w.Path, w.Price); err != nil {
+		return false, err
+	}
 
 	if IsDryRun(cmd) {
 		ctx, quote := "", w.Quote
@@ -119,7 +131,7 @@ func RunWrite[B any](cmd *cobra.Command, w Write[B], send func(ctx context.Conte
 	if w.Spin != "" {
 		stop = out.Spin(w.Spin)
 	}
-	err = send(cmd.Context(), w.Body)
+	err = send(api.ContextWithPrice(cmd.Context(), w.Price), w.Body)
 	stop()
 	// So a 5xx or an unreadable reply warns that the change may have been
 	// made, which a read's error must not say.
@@ -155,6 +167,12 @@ func RunWrites[B any](cmd *cobra.Command, prompt string, writes []Write[B], send
 
 	out := Out(cmd)
 
+	for _, w := range writes {
+		if err := checkWriteLimits(cmd, w.Method, w.Path, w.Price); err != nil {
+			return 0, err
+		}
+	}
+
 	if IsDryRun(cmd) {
 		reqs := make([]output.DryRunRequest, len(writes))
 		for i, w := range writes {
@@ -174,7 +192,7 @@ func RunWrites[B any](cmd *cobra.Command, prompt string, writes []Write[B], send
 		if w.Spin != "" {
 			stop = out.Spin(w.Spin)
 		}
-		err := send(cmd.Context(), w.Body)
+		err := send(api.ContextWithPrice(cmd.Context(), w.Price), w.Body)
 		stop()
 		if err != nil {
 			return i, api.MarkWrite(err)

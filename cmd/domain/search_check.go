@@ -64,7 +64,7 @@ func inlineRegister(cmd *cobra.Command, r *coreapigo.SearchResult) error {
 	body.Claims = claims
 
 	stop := out.Spin(fmt.Sprintf("Registering %s…", domainName))
-	created, err := client.SDK().Domains.CreateDomain(cmd.Context(), &body)
+	created, err := client.SDK().Domains.CreateDomain(api.ContextWithPrice(cmd.Context(), r.PurchasePrice), &body)
 	stop()
 	if err != nil {
 		return api.MarkWrite(err) // not sent through RunWrite, so marked here
@@ -589,6 +589,15 @@ func maybeOfferRegister(cmd *cobra.Command, out *output.Config, results []*corea
 		return nil
 	}
 	r := results[0]
+	// An offer the profile's limits would refuse is not made.
+	client := cmdutil.APIClient(cmd)
+	if client.Limits().ReadOnly {
+		return nil
+	}
+	if limit, ok := errors.AsType[*api.LimitError](client.CheckLimits("POST", "/core/v1/domains", r.PurchasePrice)); ok {
+		out.Note("not offering to register it: " + limit.Reason)
+		return nil
+	}
 	// The balance, on the offer's context line (#271). It is fetched only now
 	// that there is an offer to show it on, rather than with every check of a
 	// single name.

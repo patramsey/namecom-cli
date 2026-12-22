@@ -573,6 +573,8 @@ func checkRegisterServer(t *testing.T, registered *bool) *httptest.Server {
 			_ = json.NewEncoder(w).Encode(coreapigo.CreateDomainResponse{})
 		case r.URL.Path == "/core/v1/accountinfo/balance":
 			_, _ = w.Write([]byte(`{"balance":5}`))
+		case strings.HasSuffix(r.URL.Path, "/domaininfo/claims/free.com"):
+			_, _ = w.Write([]byte(`{"domain":"free.com"}`))
 		default:
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL)
 			http.Error(w, "unexpected", http.StatusInternalServerError)

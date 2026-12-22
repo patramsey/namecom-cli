@@ -29,12 +29,14 @@ func MarkWrite(cmds ...*cobra.Command) { markKind(KindWrite, cmds) }
 // MarkList marks cmds as lists. AddPageFlags does it for paged lists.
 func MarkList(cmds ...*cobra.Command) { markKind(KindList, cmds) }
 
-func markKind(kind string, cmds []*cobra.Command) {
+func markKind(kind string, cmds []*cobra.Command) { annotate(KindAnnotation, kind, cmds) }
+
+func annotate(key, value string, cmds []*cobra.Command) {
 	for _, c := range cmds {
 		if c.Annotations == nil {
 			c.Annotations = map[string]string{}
 		}
-		c.Annotations[KindAnnotation] = kind
+		c.Annotations[key] = value
 	}
 }
 
@@ -50,6 +52,32 @@ func MarkRawOutput(cmd *cobra.Command) {
 	}
 	cmd.Annotations[RawOutputAnnotation] = "true"
 }
+
+// ConfirmsAnnotation says whether a write can ask for confirmation, "true" or
+// "false", and CostsMoneyAnnotation marks a command that can charge the
+// account. `namecom commands` reports both (#398). Every write carries the
+// first, set by MarkConfirms or MarkNeverConfirms, so a new one has to say.
+const (
+	ConfirmsAnnotation   = "namecom_confirms"
+	CostsMoneyAnnotation = "namecom_costs_money"
+)
+
+// MarkConfirms marks cmds as able to ask for confirmation, in some of what
+// they do if not all: `domain lock off` asks and `domain lock on` does not.
+func MarkConfirms(cmds ...*cobra.Command) { annotate(ConfirmsAnnotation, "true", cmds) }
+
+// MarkNeverConfirms marks cmds, writes, as never asking for confirmation.
+func MarkNeverConfirms(cmds ...*cobra.Command) { annotate(ConfirmsAnnotation, "false", cmds) }
+
+// MarkCostsMoney marks cmds as able to charge the account, at once or, by
+// turning auto-renewal on, later.
+func MarkCostsMoney(cmds ...*cobra.Command) { annotate(CostsMoneyAnnotation, "true", cmds) }
+
+// Confirms reports whether cmd can ask for confirmation.
+func Confirms(cmd *cobra.Command) bool { return cmd.Annotations[ConfirmsAnnotation] == "true" }
+
+// CostsMoney reports whether cmd can charge the account.
+func CostsMoney(cmd *cobra.Command) bool { return cmd.Annotations[CostsMoneyAnnotation] == "true" }
 
 // Kind returns cmd's kind: KindWrite, KindList, or "" for a read.
 func Kind(cmd *cobra.Command) string { return cmd.Annotations[KindAnnotation] }

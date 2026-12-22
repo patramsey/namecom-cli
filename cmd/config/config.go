@@ -53,6 +53,7 @@ var showCmd = &cobra.Command{
 func init() {
 	cmdutil.GroupCmd(Cmd)
 	cmdutil.MarkWrite(useCmd)
+	cmdutil.MarkNeverConfirms(useCmd)
 	cmdutil.MarkList(listProfilesCmd)
 	Cmd.AddCommand(listProfilesCmd, useCmd, showCmd)
 }
@@ -75,6 +76,9 @@ type profileView struct {
 	Default      bool   `json:"default" yaml:"default"`
 	HasToken     bool   `json:"hasToken" yaml:"hasToken"`
 	UsesTokenCmd bool   `json:"usesTokenCmd" yaml:"usesTokenCmd"`
+	// The profile's own limits; NAMECOM_READ_ONLY is not one of them.
+	ReadOnly bool     `json:"readOnly" yaml:"readOnly"`
+	MaxPrice *float64 `json:"maxPrice" yaml:"maxPrice"` // null for no limit
 }
 
 func redactProfiles(cfgFile *config.File, names []string, active string) []profileView {
@@ -88,9 +92,40 @@ func redactProfiles(cfgFile *config.File, names []string, active string) []profi
 			Default:      name == active,
 			HasToken:     p.Token != "",
 			UsesTokenCmd: p.TokenCmd != "",
+			ReadOnly:     p.ReadOnly,
+			MaxPrice:     maxPriceField(p.MaxPrice),
 		})
 	}
 	return views
+}
+
+// maxPriceField is a max_price as JSON shows it: null when there is none, so
+// a script does not read 0 as the limit.
+func maxPriceField(v float64) *float64 {
+	if v == 0 {
+		return nil
+	}
+	return &v
+}
+
+// AddLimits adds l to fields, the document config show and auth status print,
+// each value with its source as a key of its own. The keys are there whether
+// or not a limit is set.
+func AddLimits(fields map[string]any, l config.Limits) {
+	fields["readOnly"], fields["readOnlySource"] = l.ReadOnly, l.ReadOnlySource
+	fields["maxPrice"], fields["maxPriceSource"] = maxPriceField(l.MaxPrice), l.MaxPriceSource
+}
+
+// LimitRows is l as rows of the same commands' table, none without a limit.
+func LimitRows(out *output.Config, l config.Limits) [][]string {
+	var rows [][]string
+	if l.ReadOnly {
+		rows = append(rows, []string{"Read-only", WithSource(out, "yes", l.ReadOnlySource)})
+	}
+	if l.MaxPrice > 0 {
+		rows = append(rows, []string{"Max price", WithSource(out, output.Money(l.MaxPrice), l.MaxPriceSource)})
+	}
+	return rows
 }
 
 // tokenCmdSummary reduces a token_cmd to the helper program it invokes.
@@ -164,9 +199,13 @@ func runListProfiles(cmd *cobra.Command, _ []string) error {
 			if name == active {
 				def = out.BoolBadge(true)
 			}
-			rows = append(rows, []string{name, p.Username, endpoint, def})
+			limits := p.Limits(name).String()
+			if limits == "" {
+				limits = out.Dim(output.None)
+			}
+			rows = append(rows, []string{name, p.Username, endpoint, def, limits})
 		}
-		out.Table([]string{"PROFILE", "USERNAME", "ENDPOINT", "DEFAULT"}, rows, output.Identifier("PROFILE"))
+		out.Table([]string{"PROFILE", "USERNAME", "ENDPOINT", "DEFAULT", "LIMITS"}, rows, output.Identifier("PROFILE"))
 		out.Count(len(names), "profile")
 	}
 	return nil
@@ -260,7 +299,7 @@ func runShow(cmd *cobra.Command, _ []string) error {
 
 	// Each value's source is a sibling key rather than an object in place of
 	// the value, so scripts reading "username" as a string keep working.
-	fields := map[string]string{
+	fields := map[string]any{
 		"profile":        profileName,
 		"profileSource":  id.Sources.Profile,
 		"username":       id.Username,
@@ -270,6 +309,7 @@ func runShow(cmd *cobra.Command, _ []string) error {
 		"endpointSource": id.Sources.Endpoint(),
 		"config":         path,
 	}
+	AddLimits(fields, id.Limits)
 	switch out.Format {
 	case output.FormatJSON:
 		return out.JSON(fields)
@@ -288,13 +328,13 @@ func runShow(cmd *cobra.Command, _ []string) error {
 		if tokenSource == config.SourceTokenCmd {
 			tokenSource = "" // the display already says so
 		}
-		out.KVTable([][]string{
+		out.KVTable(append([][]string{
 			{"Profile", WithSource(out, profileDisplay, id.Sources.Profile)},
 			{"Username", WithSource(out, id.Username, id.Sources.Username)},
 			{"Token", WithSource(out, tokenDisplay, tokenSource)},
 			{"Endpoint", WithSource(out, endpoint, id.Sources.Endpoint())},
 			{"Config file", out.Dim(path)},
-		})
+		}, LimitRows(out, id.Limits)...))
 	}
 	return nil
 }

@@ -17,6 +17,8 @@ var Cmd = &cobra.Command{
 func init() {
 	cmdutil.GroupCmd(Cmd)
 	cmdutil.MarkWrite(registerCmd, renewCmd, updateCmd, lockCmd, autorenewCmd, privacyCmd, setNSCmd, contactsSetCmd)
+	cmdutil.MarkConfirms(registerCmd, renewCmd, updateCmd, lockCmd, autorenewCmd, privacyCmd, setNSCmd, contactsSetCmd)
+	cmdutil.MarkCostsMoney(registerCmd, renewCmd, updateCmd, autorenewCmd)
 	cmdutil.SetResult(registerCmd, output.KeysOf(coreapigo.CreateDomainResponse{})...)
 	cmdutil.SetResult(renewCmd, output.KeysOf(coreapigo.RenewDomainResponse{})...)
 	// The domain as updated, or Unchanged's result when there was nothing to

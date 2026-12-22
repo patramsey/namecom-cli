@@ -159,6 +159,8 @@ func init() {
 
 	cmdutil.GroupCmd(Cmd)
 	cmdutil.MarkWrite(createCmd, internalCmd, cancelCmd, cancelOutboundCmd)
+	cmdutil.MarkConfirms(createCmd, internalCmd, cancelCmd, cancelOutboundCmd)
+	cmdutil.MarkCostsMoney(createCmd, internalCmd)
 	cmdutil.SetResult(createCmd, output.KeysOf(coreapigo.CreateTransferResponse{})...)
 	cmdutil.SetResult(internalCmd, output.KeysOf(coreapigo.DomainResponsePayload{})...)
 	cmdutil.SetResult(cancelOutboundCmd, output.KeysOf(coreapigo.CancelTransferOutResponse{})...)
@@ -412,6 +414,10 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	if err := cmdutil.CheckMaxPrice(cmd, createMaxPrice, "transferring "+domain, charged); err != nil {
 		return err
 	}
+	limitPrice := cmdutil.LimitPrice(charged, quoted)
+	if err := cmdutil.CheckPurchase(cmd, "POST", "/core/v1/transfers", limitPrice); err != nil {
+		return err
+	}
 	if premium {
 		desc := fmt.Sprintf("transferring %s costs an unquoted price (premium)", domain)
 		if charged != nil {
@@ -435,6 +441,7 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		Body:    body,
 		Preview: redactTransferAuthCode,
 		Prompt:  transferPrompt(domain, body, quoted),
+		Price:   limitPrice,
 		Quote:   cmdutil.ChargeQuote(charged, 0, transferQuoteNote(premium)),
 		Balance: balance,
 		Spin:    "Initiating transfer…",
@@ -570,6 +577,12 @@ func runInternalIn(cmd *cobra.Command, args []string) error {
 	client := cmdutil.APIClient(cmd)
 	domain, err := cmdutil.DomainArg(args, 0)
 	if err != nil {
+		return err
+	}
+
+	// The API quotes no price for this transfer, and does not say it is free,
+	// so a max_price refuses it. Asked before the auth code is.
+	if err := cmdutil.CheckPurchase(cmd, "POST", "/core/v1/transfers/internal/in", nil); err != nil {
 		return err
 	}
 

@@ -90,6 +90,7 @@ func init() {
 
 	cmdutil.GroupCmd(Cmd)
 	cmdutil.MarkWrite(createCmd, deleteCmd)
+	cmdutil.MarkConfirms(createCmd, deleteCmd)
 	cmdutil.SetResult(createCmd, output.KeysOf(coreapigo.Dnssec{})...)
 	cmdutil.MarkList(listCmd)
 	Cmd.AddCommand(listCmd, getCmd, createCmd, deleteCmd)

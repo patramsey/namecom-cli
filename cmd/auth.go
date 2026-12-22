@@ -38,12 +38,19 @@ reads the token from standard input, or --token-cmd, which saves a command
 that prints the token each time one is needed (a password manager's CLI, say)
 instead of the token itself. Neither asks anything; replacing an existing
 profile then needs --yes. A job that only runs commands needs no profile at
-all: set NAMECOM_USERNAME and NAMECOM_TOKEN instead.`,
+all: set NAMECOM_USERNAME and NAMECOM_TOKEN instead.
+
+--read-only and --max-price limit what commands may do with the profile, as
+read_only and max_price in the config file. Replacing a profile keeps its
+limits; these flags add or tighten them, and only editing the file loosens
+them. Limits prevent accidents. They are not a security boundary: whoever can
+read the token can call the API without namecom.`,
 	Example: `  namecom auth login
   namecom auth login --profile staging
   namecom auth login --profile sandbox --sandbox
   echo "$NAMECOM_TOKEN" | namecom auth login --username alice --with-token
-  namecom auth login --username alice --token-cmd 'op read op://vault/namecom/token'`,
+  namecom auth login --username alice --token-cmd 'op read op://vault/namecom/token'
+  namecom auth login --profile agent --max-price 50`,
 	Args: cmdutil.NoArgs,
 	RunE: runAuthLogin,
 }
@@ -80,6 +87,8 @@ var (
 	loginWithToken bool
 	loginTokenCmd  string
 	loginNoVerify  bool
+	loginReadOnly  bool
+	loginMaxPrice  float64
 )
 
 func init() {
@@ -95,12 +104,16 @@ func init() {
 	// so this is that answer, given up front: for a profile written before
 	// the API or the vault behind --token-cmd can be reached.
 	authLoginCmd.Flags().BoolVar(&loginNoVerify, "no-verify", false, "save the credentials without checking them with the API (or running --token-cmd)")
+	authLoginCmd.Flags().BoolVar(&loginReadOnly, "read-only", false, "refuse every change to the account made with this profile")
+	authLoginCmd.Flags().Float64Var(&loginMaxPrice, "max-price", 0, "refuse any purchase made with this profile above this amount in USD")
 	authLogoutCmd.Flags().StringVar(&logoutProfile, "profile", "", "profile to remove, by default the active one (overrides the global --profile)")
 	// logout's local --profile shadows the global one, completion included.
 	// login's names a profile that may not exist yet, so it offers none.
 	_ = authLogoutCmd.RegisterFlagCompletionFunc("profile", cmdutil.CompleteProfiles)
 	cmdutil.GroupCmd(authCmd)
 	cmdutil.MarkWrite(authLoginCmd, authLogoutCmd)
+	cmdutil.MarkConfirms(authLoginCmd)
+	cmdutil.MarkNeverConfirms(authLogoutCmd)
 	authCmd.AddCommand(authLoginCmd, authStatusCmd, authLogoutCmd)
 	rootCmd.AddCommand(authCmd)
 }
@@ -139,6 +152,10 @@ func runAuthLogin(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err // names the file and the problem
 	}
+	limits, err := loginLimits(cmd, cfgFile.Profiles[loginProfile])
+	if err != nil {
+		return err
+	}
 	// Ask before replacing a profile's credentials, as gh asks before
 	// re-authenticating; login used to overwrite them silently (#239). Asked
 	// before the form, so a "no" costs no typing. --yes answers it, and
@@ -148,6 +165,9 @@ func runAuthLogin(cmd *cobra.Command, _ []string) error {
 		detail := loginEnv(old.Sandbox)
 		if old.Username != "" {
 			detail += " · " + old.Username
+		}
+		if kept := limits.String(); kept != "" {
+			detail += " · limits: " + kept
 		}
 		replace, cerr := confirmReplaceProfile(out, false,
 			fmt.Sprintf("Profile %q already has credentials. Replace them?", loginProfile), detail)
@@ -201,6 +221,8 @@ func runAuthLogin(cmd *cobra.Command, _ []string) error {
 		Username: a.Username,
 		Token:    a.Token,
 		Sandbox:  a.Sandbox,
+		ReadOnly: limits.ReadOnly,
+		MaxPrice: limits.MaxPrice,
 	}
 	if loginTokenCmd != "" {
 		// The command is saved, never the token it printed for the check.
@@ -209,6 +231,10 @@ func runAuthLogin(cmd *cobra.Command, _ []string) error {
 	cfgFile.Profiles[loginProfile] = saved
 	if cfgFile.Default == "" {
 		cfgFile.Default = loginProfile
+	}
+	limitsNote := ""
+	if s := limits.String(); s != "" {
+		limitsNote = "; limits: " + s
 	}
 	if cmdutil.IsDryRun(cmd) {
 		// The form still runs, so the preview can say what would be saved —
@@ -219,12 +245,14 @@ func runAuthLogin(cmd *cobra.Command, _ []string) error {
 			Username:     a.Username,
 			Sandbox:      &a.Sandbox,
 			UsesTokenCmd: saved.TokenCmd != "",
+			ReadOnly:     saved.ReadOnly,
+			MaxPrice:     saved.MaxPrice,
 			CheckedAgainst: func() string {
 				raw, _ := loginBaseURL()
 				return raw
 			}(),
 			Default: cfgFile.Default,
-			Summary: fmt.Sprintf("save profile %q (username %s, %s)", loginProfile, a.Username, loginEndpointNote(a.Sandbox)),
+			Summary: fmt.Sprintf("save profile %q (username %s, %s%s)", loginProfile, a.Username, loginEndpointNote(a.Sandbox), limitsNote),
 		})
 		return nil
 	}
@@ -238,6 +266,9 @@ func runAuthLogin(cmd *cobra.Command, _ []string) error {
 		out.Hint("Credentials saved to " + path)
 	} else {
 		out.Success(fmt.Sprintf("Credentials saved to %s (profile: %s), unverified", path, loginProfile))
+	}
+	if s := limits.String(); s != "" {
+		out.Hint("Limits on this profile: " + s)
 	}
 	// Name the profile unless it is the one commands will use: after `auth
 	// login --profile work` with another default, a bare 'namecom status'
@@ -262,6 +293,37 @@ func runAuthLogin(cmd *cobra.Command, _ []string) error {
 		out.Hint("Enable tab completion: run 'namecom completion --help' for shell setup instructions")
 	}
 	return nil
+}
+
+// loginLimits is the limits login saves: those the profile old already has,
+// so that replacing its credentials does not drop them, with --read-only and
+// --max-price applied. The flags can tighten a limit and not loosen one, as
+// no flag does anywhere else (#398): an agent told "max_price is set" would
+// otherwise find the way round it in this command's help.
+func loginLimits(cmd *cobra.Command, old config.Profile) (config.Limits, error) {
+	l := old.Limits(loginProfile)
+	path, _ := config.ActivePath()
+	loosens := func(what string) error {
+		return cmdutil.NewUsageErrorHint(
+			fmt.Errorf("profile %q has %s, and auth login does not loosen a profile's limits", loginProfile, what),
+			"edit "+path+" to change it")
+	}
+	if cmd.Flags().Changed("read-only") {
+		if l.ReadOnly && !loginReadOnly {
+			return l, loosens("read_only set")
+		}
+		l.ReadOnly = loginReadOnly
+	}
+	if cmd.Flags().Changed("max-price") {
+		if err := cmdutil.ValidMaxPrice(cmd, loginMaxPrice); err != nil {
+			return l, err
+		}
+		if l.MaxPrice > 0 && loginMaxPrice > l.MaxPrice {
+			return l, loosens("a max_price of " + output.Money(l.MaxPrice))
+		}
+		l.MaxPrice = loginMaxPrice
+	}
+	return l, nil
 }
 
 // checkLoginFlags rejects flag combinations login cannot act on, before
@@ -695,7 +757,7 @@ func runAuthStatus(cmd *cobra.Command, _ []string) error {
 		{"Environment", env, id.Sources.Sandbox},
 		{"Endpoint", client.BaseURL(), id.Sources.Endpoint()},
 		{"Config", cfgPath},
-	})
+	}, id.Limits)
 	return nil
 }
 
@@ -717,7 +779,9 @@ func runAuthStatus(cmd *cobra.Command, _ []string) error {
 // structured views carry it as a sibling key, "usernameSource" beside
 // "username", so the value keys keep their string type. The Token row's value
 // is a mask, so only its source is emitted there.
-func renderAuthStatus(out *output.Config, rows [][]string) {
+//
+// limits are the ones that apply to these credentials.
+func renderAuthStatus(out *output.Config, rows [][]string, limits config.Limits) {
 	if out.QuietMode {
 		for _, r := range rows {
 			if r[0] == "Username" {
@@ -730,7 +794,7 @@ func renderAuthStatus(out *output.Config, rows [][]string) {
 	case output.FormatJSON, output.FormatYAML, output.FormatTSV:
 		// A row with a source has its Source key even when the source is
 		// empty, so the keys are the same whatever the credentials (#289).
-		fields := make(map[string]any, 2*len(rows)+1)
+		fields := make(map[string]any, 2*len(rows)+5)
 		for _, r := range rows {
 			key := strings.ToLower(strings.ReplaceAll(r[0], " ", "_"))
 			if len(r) > 2 {
@@ -742,6 +806,7 @@ func renderAuthStatus(out *output.Config, rows [][]string) {
 		}
 		// A boolean, not the string "true" it used to be (#187).
 		fields["verified"] = true
+		configcmd.AddLimits(fields, limits)
 		switch out.Format {
 		case output.FormatJSON:
 			_ = out.JSON(fields)
@@ -764,7 +829,7 @@ func renderAuthStatus(out *output.Config, rows [][]string) {
 			}
 			table = append(table, []string{r[0], v})
 		}
-		out.KVTable(table)
+		out.KVTable(append(table, configcmd.LimitRows(out, limits)...))
 	}
 }
 

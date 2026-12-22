@@ -161,6 +161,8 @@ func init() {
 
 	cmdutil.GroupCmd(Cmd)
 	cmdutil.MarkWrite(createCmd, updateCmd, deleteCmd)
+	cmdutil.MarkConfirms(createCmd, deleteCmd) // create, when it would replace records
+	cmdutil.MarkNeverConfirms(updateCmd)
 	entryResult := append(output.KeysOf(coreapigo.URLForwardingResponse{}), "changed")
 	cmdutil.SetResult(createCmd, entryResult...)
 	cmdutil.SetResult(updateCmd, entryResult...)

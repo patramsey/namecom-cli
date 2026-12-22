@@ -136,6 +136,8 @@ func init() {
 	f.IntVar(&apiMaxPages, "max-pages", defaultMaxPages, "with --paginate, the most pages to fetch; 0 for no limit")
 	// Any method but GET or HEAD goes through RunWrite.
 	cmdutil.MarkWrite(Cmd)
+	cmdutil.MarkConfirms(Cmd)
+	cmdutil.MarkCostsMoney(Cmd)
 	cmdutil.MarkRawOutput(Cmd)
 	cmdutil.CompleteFlagValues(Cmd, "method", allowedMethods)
 }

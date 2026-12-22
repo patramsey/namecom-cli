@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -102,6 +103,9 @@ type Client struct {
 	// writes is retryTransport's record of the last request, for
 	// OutcomeUnknown.
 	writes *writeLog
+	// limits are enforced by the outermost transport; see CheckLimits.
+	limits   config.Limits
+	basePath string
 }
 
 // DefaultBaseURL is the base URL New uses when Options.BaseURL is empty:
@@ -171,21 +175,29 @@ func New(opts Options) (*Client, error) {
 	if opts.DebugLog != nil {
 		logw = &lockedWriter{w: scrubWriter{output.SanitizeWriter(opts.DebugLog)}}
 	}
+	basePath := ""
+	if u, err := url.Parse(baseURL); err == nil {
+		basePath = strings.TrimRight(u.EscapedPath(), "/")
+	}
 	writes := &writeLog{}
 	httpClient := &http.Client{
 		Timeout:       timeout,
 		CheckRedirect: refuseWriteRedirect,
-		Transport: &headerTransport{
-			authHeader: authHeader,
-			userAgent:  ua,
-			authOrigin: originOf(baseURL),
-			base: &retryTransport{
-				base:       http.DefaultTransport,
-				limiter:    rate.NewLimiter(rate.Limit(rps), burst),
-				maxRetries: maxRetries,
-				logw:       logw,
-				onRetry:    opts.OnRetry,
-				writes:     writes,
+		Transport: &limitTransport{
+			limits:   opts.Creds.Limits,
+			basePath: basePath,
+			base: &headerTransport{
+				authHeader: authHeader,
+				userAgent:  ua,
+				authOrigin: originOf(baseURL),
+				base: &retryTransport{
+					base:       http.DefaultTransport,
+					limiter:    rate.NewLimiter(rate.Limit(rps), burst),
+					maxRetries: maxRetries,
+					logw:       logw,
+					onRetry:    opts.OnRetry,
+					writes:     writes,
+				},
 			},
 		},
 	}
@@ -206,6 +218,8 @@ func New(opts Options) (*Client, error) {
 		httpClient: httpClient,
 		editor:     editor,
 		writes:     writes,
+		limits:     opts.Creds.Limits,
+		basePath:   basePath,
 	}, nil
 }
 

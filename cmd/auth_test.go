@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/patramsey/namecom-cli/internal/config"
 	"github.com/patramsey/namecom-cli/internal/output"
 	"gopkg.in/yaml.v3"
 )
@@ -34,7 +35,7 @@ func TestAuthStatus_StructuredOutputIsParseable(t *testing.T) {
 		var buf bytes.Buffer
 		out := &output.Config{Format: output.FormatJSON, Color: output.ColorNever,
 			Writer: &buf, EWriter: &bytes.Buffer{}}
-		renderAuthStatus(out, rows)
+		renderAuthStatus(out, rows, config.Limits{})
 
 		var env map[string]any
 		if err := json.Unmarshal(buf.Bytes(), &env); err != nil {
@@ -54,7 +55,7 @@ func TestAuthStatus_StructuredOutputIsParseable(t *testing.T) {
 		var buf bytes.Buffer
 		out := &output.Config{Format: output.FormatYAML, Color: output.ColorNever,
 			Writer: &buf, EWriter: &bytes.Buffer{}}
-		renderAuthStatus(out, rows)
+		renderAuthStatus(out, rows, config.Limits{})
 
 		var env map[string]any
 		if err := yaml.Unmarshal(buf.Bytes(), &env); err != nil {
@@ -72,7 +73,7 @@ func TestAuthStatus_StructuredOutputIsParseable(t *testing.T) {
 		var buf bytes.Buffer
 		out := &output.Config{Format: output.FormatTable, Color: output.ColorNever,
 			Writer: &buf, EWriter: &bytes.Buffer{}}
-		renderAuthStatus(out, rows)
+		renderAuthStatus(out, rows, config.Limits{})
 		got := buf.String()
 		if !strings.Contains(got, "Profile") || !strings.Contains(got, "alice") {
 			t.Errorf("table output should show the detail rows, got:\n%s", got)

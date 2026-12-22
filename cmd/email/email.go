@@ -127,6 +127,8 @@ func init() {
 
 	cmdutil.GroupCmd(Cmd)
 	cmdutil.MarkWrite(createCmd, updateCmd, deleteCmd)
+	cmdutil.MarkConfirms(createCmd, deleteCmd) // create, when it would replace records
+	cmdutil.MarkNeverConfirms(updateCmd)
 	// "changed" on every create and update, and on a dry run's no-op (#326).
 	forwardingResult := append(output.KeysOf(coreapigo.EmailForwarding{}), "changed")
 	cmdutil.SetResult(createCmd, forwardingResult...)

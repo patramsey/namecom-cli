@@ -123,7 +123,7 @@ func checkEnvErr(t *testing.T, err error, value string) {
 
 func clearEnv(t *testing.T) {
 	t.Helper()
-	for _, k := range []string{"NAMECOM_PROFILE", "NAMECOM_USERNAME", "NAMECOM_TOKEN", "NAMECOM_SANDBOX", "NAMECOM_BASE_URL"} {
+	for _, k := range []string{"NAMECOM_PROFILE", "NAMECOM_USERNAME", "NAMECOM_TOKEN", "NAMECOM_SANDBOX", "NAMECOM_BASE_URL", "NAMECOM_READ_ONLY"} {
 		t.Setenv(k, "")
 	}
 }

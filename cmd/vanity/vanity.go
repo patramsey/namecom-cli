@@ -104,6 +104,8 @@ func init() {
 
 	cmdutil.GroupCmd(Cmd)
 	cmdutil.MarkWrite(createCmd, updateCmd, deleteCmd)
+	cmdutil.MarkConfirms(deleteCmd)
+	cmdutil.MarkNeverConfirms(createCmd, updateCmd)
 	cmdutil.SetResult(createCmd, output.KeysOf(coreapigo.VanityNameserverResponse{})...)
 	cmdutil.SetResult(updateCmd, output.KeysOf(coreapigo.VanityNameserverResponse{})...)
 	Cmd.AddCommand(listCmd, getCmd, createCmd, updateCmd, deleteCmd)
