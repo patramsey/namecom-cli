@@ -188,6 +188,7 @@ func runList(cmd *cobra.Command, args []string) error {
 		}
 		return out.JSONList(all, np, nil)
 	case output.FormatYAML:
+		out.ListFooter(foot) // for the warning that there is more
 		var np *int32
 		if hasMore {
 			np = cmdutil.Int32Page(lastResult.NextPage)

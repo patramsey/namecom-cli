@@ -9,6 +9,25 @@ Releases before `0.2.0` predate this file. Their notes are on the
 
 ## [Unreleased]
 
+Output a script might notice:
+
+- A `-o json` or `-o yaml` list that stops at its first page, when neither
+  `--page` nor `--limit` was given, prints a `{"warnings": [...]}` document
+  on stderr. stdout is unchanged. A script that merges the streams
+  (`2>&1`) should pass `--all` or `--limit`.
+
+### Fixed
+- `domain unlock` is answered with `domain lock off`; it suggested `domain
+  lock`, the opposite (#397).
+- `domain lock example.com` says `on` or `off` is missing, not the domain,
+  as do `autorenew` and `privacy` (#397).
+- The README no longer lists the top-level `hint` that 0.7.0 removed.
+
+### Changed
+- Flags and commands other tools use are answered with ours: `--value` and
+  `--content` with `--answer`, `--name` with `--host`, `--json` with
+  `-o json`, `domain info` with `domain get` (#397).
+
 ## [0.7.1] - 2026-12-10
 
 Rebuilds v0.7.0 with Go 1.26.12 and `golang.org/x/net` v0.64.0 for new

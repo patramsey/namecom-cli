@@ -11,6 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+
+	"github.com/patramsey/namecom-cli/internal/output"
 )
 
 // ExactArgs is a drop-in for cobra.ExactArgs that produces a human-readable
@@ -206,12 +208,42 @@ func GroupCmd(cmd *cobra.Command) *cobra.Command {
 		if len(args) == 0 {
 			return nil
 		}
-		return UnknownCommand(args[0], c.CommandPath(), c.SuggestionsFor(args[0]))
+		return UnknownCommand(args[0], c.CommandPath(), groupSuggestions(c, args[0]))
 	}
 	cmd.RunE = func(c *cobra.Command, _ []string) error {
 		return c.Help()
 	}
 	return cmd
+}
+
+// groupSuggestFor maps, for a command group, a word typed in place of a
+// subcommand to what was meant, where cobra's edit distance finds nothing or
+// the wrong thing: it answered `domain unlock` with `domain lock`, the
+// opposite of what was asked (#397). Values are relative to the group.
+var groupSuggestFor = map[string]map[string]string{
+	"domain": {
+		"unlock":      "lock off",
+		"info":        "get",
+		"show":        "get",
+		"nameservers": "set-ns",
+		"whois":       "contacts get",
+		"buy":         "register",
+	},
+	"dns": {
+		"get":  "list",
+		"show": "list",
+		"edit": "update",
+		"set":  "update",
+	},
+}
+
+// groupSuggestions is what word, unknown to the group c, was probably meant
+// to be: groupSuggestFor's answer alone when it has one, else cobra's.
+func groupSuggestions(c *cobra.Command, word string) []string {
+	if s, ok := groupSuggestFor[c.Name()][strings.ToLower(word)]; ok {
+		return []string{s}
+	}
+	return c.SuggestionsFor(word)
 }
 
 // SuggestFlagFor is a flag annotation listing other names users type for it,
@@ -364,6 +396,10 @@ func flagSuggestions(cmd *cobra.Command, name string, hasValue bool) []string {
 		dist = 2
 	}
 	name = strings.ToLower(name)
+	// Formats that are a flag of their own in other tools: gh's --json (#397).
+	if _, err := output.ParseFormat(name); err == nil {
+		return []string{"-o " + name}
+	}
 	var out []string
 	cmd.Flags().VisitAll(func(f *pflag.Flag) {
 		if f.Hidden || (hasValue && f.NoOptDefVal != "") {

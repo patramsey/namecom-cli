@@ -64,6 +64,10 @@ const (
 // Config holds the resolved output configuration, built once from global flags
 // and stored on the cobra command context.
 type Config struct {
+	// DefaultPage says a list command was given neither --page nor --limit,
+	// so its caller may not know that it goes on. ListFooter then warns.
+	DefaultPage bool
+
 	Format Format
 	// QuietMode is -q/--quiet. It is a contract for scripts, and it wins over
 	// --output: a quiet command prints the same thing in every format.
@@ -2436,8 +2440,17 @@ func (p ListPage) parts() []string {
 // TSV, with or without --fields, gets one line on stderr when the list
 // stopped before its last page, and nothing otherwise: `domain list -o tsv`
 // printed 251 of 6,522 domains and said nothing (#382). stdout stays rows
-// only, for the script reading it. It prints nothing in any other format.
+// only, for the script reading it.
+//
+// JSON and YAML say so in nextPage, but after data, where a reader that stops
+// early or a --jq that drops it never sees it. A list cut short without
+// --page or --limit gets a warning too (#397). With either flag the page was
+// asked for, and stderr stays empty for a script walking the pages.
 func (c *Config) ListFooter(p ListPage) {
+	if format := c.askedFormat(); (format == FormatJSON || format == FormatYAML) && c.DefaultPage && p.Next > 0 && !c.QuietMode {
+		c.Warn(strings.Join(p.parts(), " · "))
+		return
+	}
 	if f := c.filter; f != nil {
 		if f.format == FormatTable || f.format == FormatTSV {
 			f.page = &p
@@ -2449,6 +2462,15 @@ func (c *Config) ListFooter(p ListPage) {
 		return
 	}
 	c.Footer(p.parts()...)
+}
+
+// askedFormat is the format the output will be in: under --fields and --jq
+// the command itself runs in JSON mode, whatever was asked for.
+func (c *Config) askedFormat() Format {
+	if c.filter != nil {
+		return c.filter.format
+	}
+	return c.Format
 }
 
 // tsvMore is a TSV list's footer: one line on stderr when p stopped before

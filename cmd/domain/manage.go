@@ -28,7 +28,7 @@ var lockCmd = &cobra.Command{
   namecom domain lock example.com off   # the domain may come first
   namecom domain lock on example.com example.net
   namecom domain list -q | namecom domain lock on -   # every domain, read from stdin`,
-	Args:              cmdutil.MinimumNArgs(2),
+	Args:              cmdutil.ToggleNArgs,
 	RunE:              runLock,
 	ValidArgsFunction: cmdutil.CompleteToggle,
 }
@@ -303,7 +303,7 @@ var autorenewCmd = &cobra.Command{
   namecom domain autorenew off example.com
   namecom domain autorenew example.com off   # the domain may come first
   namecom domain autorenew on - < domains.txt   # one domain per line`,
-	Args:              cmdutil.MinimumNArgs(2),
+	Args:              cmdutil.ToggleNArgs,
 	RunE:              runAutorenew,
 	ValidArgsFunction: cmdutil.CompleteToggle,
 }
@@ -336,7 +336,7 @@ var privacyCmd = &cobra.Command{
   namecom domain privacy off example.com
   namecom domain privacy example.com off   # the domain may come first
   namecom domain privacy on example.com example.net`,
-	Args:              cmdutil.MinimumNArgs(2),
+	Args:              cmdutil.ToggleNArgs,
 	RunE:              runPrivacy,
 	ValidArgsFunction: cmdutil.CompleteToggle,
 }

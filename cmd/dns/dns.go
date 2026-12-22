@@ -205,6 +205,10 @@ func init() {
 	updateCmd.Flags().StringVar(&updateType, "type", "", "new record type")
 	updateCmd.Flags().StringVar(&updateHost, "host", "", "new host: www or www.example.com (@ or the domain for the apex)")
 	updateCmd.Flags().StringVar(&updateAnswer, "answer", "", "new answer/value")
+	for _, c := range []*cobra.Command{createCmd, updateCmd} {
+		_ = c.Flags().SetAnnotation("answer", cmdutil.SuggestFlagFor, []string{"value", "content", "data", "target"})
+		_ = c.Flags().SetAnnotation("host", cmdutil.SuggestFlagFor, []string{"name", "subdomain"})
+	}
 	updateCmd.Flags().Int64Var(&updateTTL, "ttl", 0, "new TTL in seconds")
 	updateCmd.Flags().Int64Var(&updatePriority, "priority", 0, "new priority")
 
@@ -332,6 +336,7 @@ func runList(cmd *cobra.Command, args []string) error {
 		out.ListFooter(foot) // for a table --fields prints
 		return out.JSONList(records, cmdutil.Int32Page(nextPage), total)
 	case output.FormatYAML:
+		out.ListFooter(foot) // for the warning that there is more
 		return out.YAMLList(records, cmdutil.Int32Page(nextPage), total)
 	default:
 		headers := []string{"ID", "TYPE", "HOST", "ANSWER", "TTL"}

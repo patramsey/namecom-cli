@@ -1,6 +1,7 @@
 package cmdutil
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"net"
@@ -591,6 +592,20 @@ func OnOffArg(s string) (bool, error) {
 		return false, nil
 	}
 	return false, usagef("expected 'on' or 'off', got %q", s)
+}
+
+// ToggleNArgs is the Args check of a command run as `<on|off> <domain>...`. A
+// lone domain is short of on or off, where MinimumNArgs, counting from the
+// left, said "domain is required" (#397).
+func ToggleNArgs(cmd *cobra.Command, args []string) error {
+	if len(args) == 1 && args[0] != StdinArg {
+		if _, err := OnOffArg(args[0]); err != nil && ValidDomainName(CanonicalDomain(args[0])) == nil {
+			path := cmd.CommandPath()
+			return NewUsageErrorHint(errors.New("on or off is required"),
+				fmt.Sprintf("run '%s on %s' or '%s off %s'", path, args[0], path, args[0]))
+		}
+	}
+	return MinimumNArgs(2)(cmd, args)
 }
 
 // ToggleArgs parses the arguments of the domain toggles (lock, autorenew,
