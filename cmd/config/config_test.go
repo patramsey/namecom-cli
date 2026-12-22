@@ -257,7 +257,7 @@ func TestShow_MatchesResolve(t *testing.T) {
 			t.Setenv(k, "")
 		}
 	}
-	run := func(t *testing.T, ov config.Overrides) map[string]string {
+	run := func(t *testing.T, ov config.Overrides) map[string]any {
 		t.Helper()
 		var buf bytes.Buffer
 		out := &output.Config{Format: output.FormatJSON, Color: output.ColorNever, Writer: &buf, EWriter: &bytes.Buffer{}}
@@ -268,7 +268,7 @@ func TestShow_MatchesResolve(t *testing.T) {
 		if err := runShow(cmd, nil); err != nil {
 			t.Fatalf("runShow: %v", err)
 		}
-		var got map[string]string
+		var got map[string]any
 		if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
 			t.Fatalf("parsing output: %v\n%s", err, buf.String())
 		}

@@ -331,15 +331,24 @@ func runRegister(cmd *cobra.Command, args []string) error {
 	if charged == nil {
 		charged = pricing.PurchasePrice
 	}
-	if err := cmdutil.CheckMaxPrice(cmd, registerMaxPrice, domainName, charged); err != nil {
-		return err
-	}
 	// The price the API quoted for this purchase, which a --price override
 	// replaces in the body: the acquisition price for an aftermarket name,
 	// the registration total for the term otherwise.
 	quoted := checkPrice
 	if quoted == nil {
 		quoted = pricing.GetPurchasePrice()
+	}
+	if err := cmdutil.CheckMaxPrice(cmd, registerMaxPrice, domainName, charged); err != nil {
+		return err
+	}
+	limitPrice := cmdutil.LimitPrice(charged, quoted)
+	if checkPurchaseType != nil && checkPrice == nil {
+		// An aftermarket name the check gave no price for: the registration
+		// price quoted beside it is not what it costs.
+		limitPrice = nil
+	}
+	if err := cmdutil.CheckPurchase(cmd, "POST", "/core/v1/domains", limitPrice); err != nil {
+		return err
 	}
 	if registerPrice > 0 {
 		warnPriceOverride(out, registerPrice, quoted, "registering "+domainName)
@@ -368,6 +377,7 @@ func runRegister(cmd *cobra.Command, args []string) error {
 		Path:    "/core/v1/domains",
 		Body:    body,
 		Prompt:  registerPrompt(domainName, body, pricing),
+		Price:   limitPrice,
 		Quote:   withQuoted(registerChargeQuote(body, pricing, charged), registerPrice > 0, quoted),
 		Balance: balance,
 	}, func(ctx context.Context, body coreapigo.CreateDomainRequest) error {
@@ -745,6 +755,11 @@ func runRenew(cmd *cobra.Command, args []string) error {
 	if err := cmdutil.CheckMaxPrice(cmd, renewMaxPrice, "renewing "+domainName, charged); err != nil {
 		return err
 	}
+	path := fmt.Sprintf("/core/v1/domains/%s:renew", domainName)
+	limitPrice := cmdutil.LimitPrice(charged, pricing.RenewalPrice)
+	if err := cmdutil.CheckPurchase(cmd, "POST", path, limitPrice); err != nil {
+		return err
+	}
 	if renewPrice > 0 {
 		warnPriceOverride(out, renewPrice, pricing.GetRenewalPrice(), "renewing "+domainName)
 	}
@@ -763,8 +778,9 @@ func runRenew(cmd *cobra.Command, args []string) error {
 	var renewed *coreapigo.RenewDomainResponse
 	sent, err := cmdutil.RunWrite(cmd, cmdutil.Write[coreapigo.DomainsRenewDomainBody]{
 		Method:  "POST",
-		Path:    fmt.Sprintf("/core/v1/domains/%s:renew", domainName),
+		Path:    path,
 		Body:    body,
+		Price:   limitPrice,
 		Prompt:  renewPrompt(domainName, body, pricing.RenewalPrice),
 		Quote:   withQuoted(cmdutil.ChargeQuote(charged, years, premiumNote(pricing.GetPremium())), renewPrice > 0, pricing.GetRenewalPrice()),
 		Balance: balance,

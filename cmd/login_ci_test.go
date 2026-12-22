@@ -364,7 +364,7 @@ func TestEnvOnlyCredentials(t *testing.T) {
 		if err := configShow(t, cmd); err != nil {
 			t.Fatalf("config show with env-only credentials: %v", err)
 		}
-		var got map[string]string
+		var got map[string]any
 		if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
 			t.Fatalf("parsing: %v\n%s", err, buf.String())
 		}
@@ -375,7 +375,7 @@ func TestEnvOnlyCredentials(t *testing.T) {
 		}
 		for k, v := range want {
 			if got[k] != v {
-				t.Errorf("%s = %q, want %q (all: %v)", k, got[k], v, got)
+				t.Errorf("%s = %v, want %q (all: %v)", k, got[k], v, got)
 			}
 		}
 	})

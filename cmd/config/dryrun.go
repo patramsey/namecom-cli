@@ -28,6 +28,9 @@ type Change struct {
 	// UsesTokenCmd says the profile would get its token from a token_cmd
 	// (`auth login --token-cmd`) rather than store one.
 	UsesTokenCmd bool `json:"usesTokenCmd,omitempty"`
+	// ReadOnly and MaxPrice are the limits the profile would have.
+	ReadOnly bool    `json:"readOnly,omitempty"`
+	MaxPrice float64 `json:"maxPrice,omitempty"`
 	// CheckedAgainst is the --base-url or NAMECOM_BASE_URL endpoint that
 	// `auth login` checked the credentials with, when one is set. It is not
 	// saved in the profile.

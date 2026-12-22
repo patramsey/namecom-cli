@@ -227,6 +227,8 @@ func init() {
 
 	cmdutil.GroupCmd(Cmd)
 	cmdutil.MarkWrite(createCmd, updateCmd, deleteCmd, importCmd, syncCmd)
+	cmdutil.MarkConfirms(deleteCmd, syncCmd)
+	cmdutil.MarkNeverConfirms(createCmd, updateCmd, importCmd)
 	recordResult := append(output.KeysOf(coreapigo.Record{}), "changed")
 	cmdutil.SetResult(createCmd, recordResult...)
 	cmdutil.SetResult(updateCmd, recordResult...)

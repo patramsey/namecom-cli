@@ -24,6 +24,10 @@ beats the config file.
                               for production, whatever the profile says.
                               --sandbox overrides it. Accepts true/false, yes/no,
                               on/off and 1/0; anything else is an error.
+  NAMECOM_READ_ONLY           true refuses every change to the account, whatever
+                              the credentials. It only adds: false, or unset,
+                              leaves a profile's read_only on. Takes the same
+                              values as NAMECOM_SANDBOX.
   NAMECOM_CONFIG              Config file to use instead of the default location.
                               When it is set, no other location is read. On
                               macOS and Linux a config other users can write is
@@ -39,6 +43,9 @@ beats the config file.
 NAMECOM_USERNAME and NAMECOM_TOKEN are enough on their own: no config file or
 profile is needed, which suits CI. 'namecom config show' and 'namecom auth
 status' say where each value came from.
+
+The selected profile's read_only and max_price apply even when the username
+and token come from flags or variables. Another profile has its own limits.
 
 Other variables:
 

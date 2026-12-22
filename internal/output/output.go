@@ -1403,6 +1403,7 @@ const (
 	ErrorTypeRateLimited          = "rate_limited"
 	ErrorTypeConflict             = "conflict"
 	ErrorTypeConfirmationRequired = "confirmation_required"
+	ErrorTypeProfileLimit         = "profile_limit"
 	ErrorTypeAborted              = "aborted"
 	ErrorTypeNetwork              = "network"
 	ErrorTypeUnavailable          = "unavailable"

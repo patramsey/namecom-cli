@@ -11,10 +11,28 @@ Releases before `0.2.0` predate this file. Their notes are on the
 
 Output a script might notice:
 
+- `config show` and `auth status` have `readOnly`, `readOnlySource`,
+  `maxPrice` (`null` without one) and `maxPriceSource`. The first and third
+  are not strings, where every value of `config show` used to be one.
+  `config list-profiles` has `readOnly` and `maxPrice`, and a LIMITS column.
+- `error.type` can be `profile_limit`, exit 2, once a limit is set.
+- A profile key spelled close to `read_only` or `max_price` is an error,
+  exit 3, where other unknown keys are a warning.
 - A `-o json` or `-o yaml` list that stops at its first page, when neither
   `--page` nor `--limit` was given, prints a `{"warnings": [...]}` document
   on stderr. stdout is unchanged. A script that merges the streams
   (`2>&1`) should pass `--all` or `--limit`.
+
+### Added
+- `namecom help agents`: one page of rules and recipes for scripts and AI
+  agents (#398).
+- `namecom commands`: every command as data, with its arguments, flags, and
+  whether it writes, asks to confirm or can cost money (#398).
+- Profile limits: `read_only: true` refuses every change to the account,
+  `namecom api` included, and `max_price: 50` any purchase quoted above
+  $50. No flag or variable loosens either. `auth login --read-only` and
+  `--max-price` set them, and `NAMECOM_READ_ONLY=true` turns read-only on
+  for any credentials (#398).
 
 ### Fixed
 - `domain unlock` is answered with `domain lock off`; it suggested `domain

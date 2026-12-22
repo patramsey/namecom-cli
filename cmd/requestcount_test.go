@@ -279,6 +279,7 @@ func TestRequestCounts(t *testing.T) {
 				"GET /core/v1/hello",
 			},
 		},
+		"commands":             {args: []string{"commands"}},
 		"config list-profiles": {args: []string{"config", "list-profiles"}},
 		"api GET": {
 			args: []string{"api", "/core/v1/hello"},

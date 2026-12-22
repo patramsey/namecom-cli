@@ -211,7 +211,7 @@ typed keys in `cmd/cmdutil`, which exists to avoid an import cycle — use
 `cmdutil.APIClient(cmd)` / `cmdutil.Out(cmd)` rather than reaching for a
 global.
 
-Two behaviors are load-bearing and easy to break by accident:
+Three behaviors are load-bearing and easy to break by accident:
 
 - **Retries.** A `429` is retried for any method, because a rejected request
   was never processed. A `5xx` is retried only for `GET`, `HEAD`, `PUT` and
@@ -227,6 +227,16 @@ Two behaviors are load-bearing and easy to break by accident:
   counts as a write there is decided by `retryTransport` from the request
   method, so a new write command gets it without going through `RunWrite`
   or `api.MarkWrite` — those still matter for a write's other hints.
+- **Profile limits.** `limitTransport` (`limits.go`), the outermost
+  transport, enforces a profile's `read_only` and `max_price` on every
+  request, so a command cannot miss it. It fails closed: a POST that only
+  reads must be in `queryPOSTs`, and an endpoint that charges must match
+  `purchasePath` (`TestLimits_EverySDKEndpoint` classifies all of the
+  SDK's). A new write command is marked with `cmdutil.MarkWrite`, plus
+  `MarkConfirms` or `MarkNeverConfirms`, plus `MarkCostsMoney` when it can
+  charge. One that buys something calls `cmdutil.CheckPurchase` and sets
+  `Write.Price` from `cmdutil.LimitPrice`; without a price, a `max_price`
+  refuses it.
 - **Partial updates.** `dns update` is a read-modify-write: it fetches the
   record, merges only the flags that were explicitly changed, and sends the
   full body, because that endpoint is a full `PUT` replacement and a partial

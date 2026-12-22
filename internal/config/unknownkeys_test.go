@@ -47,7 +47,7 @@ profiles:
 		`unknown config key "sandox" in profile "work" of ` + path + ` is ignored; did you mean "sandbox"?`,
 		`unknown config key "tokencmd" in profile "work" of ` + path + ` is ignored; did you mean "token_cmd"?`,
 		`unknown config key "base_url" in profile "work" of ` + path + ` is ignored; the API endpoint is set with --base-url or NAMECOM_BASE_URL, not in the config file`,
-		`unknown config key "region" in profile "work" of ` + path + ` is ignored; known keys are username, token, token_cmd, sandbox`,
+		`unknown config key "region" in profile "work" of ` + path + ` is ignored; known keys are username, token, token_cmd, sandbox, read_only, max_price`,
 	}
 	if got := strings.Join(warnings, "\n"); got != strings.Join(want, "\n") {
 		t.Errorf("warnings:\n%s\nwant:\n%s", got, strings.Join(want, "\n"))
@@ -61,7 +61,7 @@ func TestLoad_NoWarningForKeysNamecomWrites(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	t.Setenv("NAMECOM_CONFIG", path)
 	f := &File{Default: "a", Icons: "nerd", Profiles: map[string]Profile{
-		"a": {Username: "u", Token: "t", TokenCmd: "echo t", Sandbox: true},
+		"a": {Username: "u", Token: "t", TokenCmd: "echo t", Sandbox: true, ReadOnly: true, MaxPrice: 50},
 	}}
 	if err := Save(f); err != nil {
 		t.Fatalf("Save: %v", err)

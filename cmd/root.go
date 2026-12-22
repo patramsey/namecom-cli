@@ -78,7 +78,8 @@ Exit codes:
   1  API or other runtime error, a prompt declined or cancelled, or a name
      that is not available ('domain check --exit-status', 'domain register')
   2  usage error or confirmation required: a bad command, flag, argument or
-     value, or a write with no terminal to confirm it and no --yes
+     value, a write with no terminal to confirm it and no --yes, or one a
+     profile limit refuses (read_only, max_price)
   3  authentication: credentials missing, failing or rejected, or access denied
   4  not found
   5  rate limited
@@ -700,6 +701,11 @@ func initClient(cmd *cobra.Command, forCompletion bool) error {
 	}
 
 	out.Sandbox = creds.Sandbox
+	if !forCompletion {
+		if err := cmdutil.CheckReadOnly(cmd, creds.Limits); err != nil {
+			return err
+		}
+	}
 	// auth login refuses --token; elsewhere it works, but say what it costs
 	// (#341). Not during completion: anything printed there lands mid-prompt.
 	if gf.token != "" && !forCompletion {
@@ -843,7 +849,7 @@ func skipClientInit(cmd *cobra.Command) bool {
 		// was a bootstrap trap: `auth login` ends by suggesting shell
 		// completion, and `source <(namecom completion zsh)` in a shell rc broke
 		// every new shell until credentials existed.
-		case "auth", "config", "open", "version", "completion", "help":
+		case "auth", "config", "open", "version", "commands", "completion", "help":
 			return true
 		}
 	}
@@ -888,6 +894,10 @@ func errorInfo(err error) output.ErrorInfo {
 	apiErr, isAPI := errors.AsType[*api.APIError](err)
 	if isAPI {
 		info.Status = apiErr.StatusCode
+	}
+	if _, ok := errors.AsType[*api.LimitError](err); ok {
+		info.Type = output.ErrorTypeProfileLimit
+		return info
 	}
 	if _, ok := errors.AsType[*cmdutil.ConfirmationRequiredError](err); ok {
 		info.Type = output.ErrorTypeConfirmationRequired
@@ -977,6 +987,9 @@ func exitCode(err error) int {
 	// Normalized here as well as in Execute, so the classification cannot
 	// depend on a caller remembering to do it first.
 	err = normalizeError(err)
+	if _, ok := errors.AsType[*api.LimitError](err); ok {
+		return 2
+	}
 	// Classification set by the failing path itself. Checked before the API
 	// error so a wrapped auth failure still reports 3.
 	if _, ok := errors.AsType[*cmdutil.UsageError](err); ok {

@@ -75,6 +75,10 @@ func NormalizeError(err error) error {
 	if _, ok := errors.AsType[*APIError](err); ok {
 		return err // already converted somewhere in the chain
 	}
+	// Refused by limitTransport, which net/http wraps as a failed request.
+	if limit, ok := errors.AsType[*LimitError](err); ok {
+		return limit
+	}
 	if _, ok := errors.AsType[*UnexpectedResponseError](err); ok {
 		return err
 	}

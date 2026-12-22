@@ -42,6 +42,10 @@ type Profile struct {
 	// secret out of the config file (e.g. `op read op://vault/namecom/token`).
 	TokenCmd string `yaml:"token_cmd,omitempty"`
 	Sandbox  bool   `yaml:"sandbox,omitempty"`
+	// ReadOnly and MaxPrice are the profile's limits; see Limits. No flag or
+	// variable loosens them.
+	ReadOnly bool    `yaml:"read_only,omitempty"`
+	MaxPrice float64 `yaml:"max_price,omitempty"`
 }
 
 // File is the on-disk config structure.
@@ -79,6 +83,8 @@ type Credentials struct {
 	// BaseURL is the API base URL from --base-url or NAMECOM_BASE_URL, or ""
 	// for the default endpoint Sandbox selects. It is not validated here.
 	BaseURL string
+	// Limits are what the API client refuses to do with these credentials.
+	Limits Limits
 	// Sources says where each value came from.
 	Sources Sources
 }
@@ -268,6 +274,9 @@ func Load() (*File, error) {
 	data, err := io.ReadAll(fh)
 	if err != nil {
 		return nil, readError(path, err)
+	}
+	if err := checkLimits(path, data); err != nil {
+		return nil, err
 	}
 	var f File
 	if err := yaml.Unmarshal(data, &f); err != nil {
@@ -508,8 +517,9 @@ func activeProfile(f *File, flagProfile string) (name, source string) {
 // name, the username, and the sandbox setting, with the same precedence. It
 // never runs token_cmd, so a command that only describes the credentials
 // reports what an API command would use without unlocking a vault or requiring
-// a token to exist. It fails only on a malformed NAMECOM_SANDBOX (*EnvError):
-// guessing an endpoint there is how #225 sent sandbox runs to production.
+// a token to exist. It fails only on a malformed NAMECOM_SANDBOX or
+// NAMECOM_READ_ONLY (*EnvError): guessing an endpoint there is how #225 sent
+// sandbox runs to production.
 func Identity(f *File, ov Overrides) (Credentials, error) {
 	if f == nil {
 		f = &File{}
@@ -556,6 +566,12 @@ func Identity(f *File, ov Overrides) (Credentials, error) {
 	} else if set {
 		creds.Sandbox, creds.Sources.Sandbox = v, "env NAMECOM_SANDBOX"
 	}
+
+	limits, err := resolveLimits(prof, profileName)
+	if err != nil {
+		return Credentials{}, err
+	}
+	creds.Limits = limits
 
 	creds.BaseURL, creds.Sources.BaseURL = BaseURLOverride(ov)
 	return creds, nil

@@ -12,7 +12,7 @@ import (
 // gates, shared by every command that buys something (#226).
 const (
 	MaxPriceUsage = "refuse, before sending anything, if the price charged for this order " +
-		"(the total for the term, in USD) is above this amount"
+		"(the total for the term, in USD) is above this amount; a lower max_price in the profile still applies"
 	AcceptPremiumUsage = "allow a premium, aftermarket, expiring or backorder price; required " +
 		"to buy at one without an interactive prompt (--yes does NOT cover this)"
 )

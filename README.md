@@ -178,6 +178,7 @@ namecom open mycoolstartup.com
 | `api` | raw HTTP passthrough with auth applied |
 | `open` | open name.com in a browser (honors `$BROWSER`; prints the URL when no browser can be opened) |
 | `version` | version and build information |
+| `commands` | every command as data: arguments, flags, and whether it writes, confirms or can cost money |
 | `completion` | shell completion scripts: `bash` `zsh` `fish` `powershell` |
 
 Every `list` also answers to `ls` and every `delete` to `rm`. In `dns`,
@@ -308,6 +309,11 @@ namecom dns create acme.io --type TXT --answer "v=spf1 include:sendgrid.net ~all
 ID=$(namecom dns create acme.io --type A --host api --answer 1.2.3.4 -q)
 namecom dns delete acme.io "$ID" --yes
 ```
+
+**Agents.** `namecom help agents` is one page of rules and recipes for a
+script or an AI agent, usable as a skill file as it is, and
+`namecom commands [<command>...]` lists the commands as JSON. Neither needs
+credentials. Give an agent a profile with [limits](#configuration).
 
 **Rate limit.** namecom paces itself to 10 requests a second (bursts of 5)
 and retries a 429 with backoff, which leaves headroom under the API's limit
@@ -470,7 +476,7 @@ of them is a breaking change and is called out in the
   list is paged. `data` is `[]`, never `null`, when there is nothing in it,
   and a list the API counts says `"total": 0` then.
   This covers every `list`, and `domain check`, `domain search`,
-  `config list-profiles` and `dns export` too (`dns import` and `dns sync`
+  `config list-profiles`, `commands` and `dns export` too (`dns import` and `dns sync`
   read both that and the bare array older versions exported), and
   `domain get` given several domains or `-`.
 - **One resource is the object itself**, as the API returns it: `domain get`
@@ -544,6 +550,7 @@ of them is a breaking change and is called out in the
   |---|---|---|
   | `usage` | The command line is wrong: an unknown command or flag, a bad argument or value | 2 |
   | `confirmation_required` | A write needs `--yes`, because there is no terminal to ask | 2 |
+  | `profile_limit` | The profile's `read_only` or `max_price`, or `NAMECOM_READ_ONLY`, refused a write before it was sent. No other flag gets round it | 2 |
   | `auth` | Credentials missing, failing or rejected, a config file that cannot be used, or access denied (HTTP 401, or a 403 about the account or its IP address; a 403 about the domain itself, such as "The domain is expired.", is `api`) | 3 |
   | `not_found` | HTTP 404 | 4 |
   | `rate_limited` | HTTP 429, after the CLI's own retries | 5 |
@@ -600,11 +607,40 @@ with it targets `api.dev.name.com`. The sandbox has its own API token,
 separate from your production one. Omit `--profile` to use your default
 (production) profile.
 
+**Limits** — bound what commands may do with a profile, for an agent or a
+script that runs with `--yes`:
+```yaml
+profiles:
+  agent:
+    username: yourname
+    token_cmd: "op read op://vault/namecom/token"
+    read_only: true     # refuse every change to the account
+    max_price: 50       # refuse any purchase quoted above $50
+```
+
+- `auth login --read-only` and `--max-price` set them, and logging in again
+  keeps them. Only editing the file loosens them.
+- `read_only` covers `namecom api` too. `--dry-run` still works, and so do
+  the lookups that are POSTs, such as `domain search`.
+- `max_price` is per purchase, on the price quoted before tax. `--max-price`
+  can lower it, not raise it. A purchase with no quote is refused:
+  `transfer internal-in`, and any `namecom api` call that buys something.
+  Renewals name.com makes for a domain with auto-renewal on are not covered.
+- `NAMECOM_READ_ONLY=true` makes any credentials read-only; `false` does not
+  turn a profile's `read_only` off.
+- They apply to the selected profile, even when the username and token come
+  from flags or variables. `--profile` selects another, with its own limits.
+- A refusal exits 2 with `"type": "profile_limit"`.
+
+Limits prevent accidents. They are not a security boundary: whoever can read
+the token can call the API without namecom.
+
 **Environment variables** (useful in CI; `namecom help environment` lists them all):
 ```bash
 export NAMECOM_USERNAME=yourname
 export NAMECOM_TOKEN=yourtoken
 export NAMECOM_SANDBOX=true        # target sandbox API (true/false, yes/no, on/off, 1/0)
+export NAMECOM_READ_ONLY=true      # refuse every change to the account
 export NAMECOM_PROFILE=staging     # select a profile
 export NAMECOM_CONFIG=~/namecom-ci.yaml    # use this file instead of the default
 export NAMECOM_BASE_URL=http://127.0.0.1:8080  # a local stub; --base-url overrides it
@@ -719,7 +755,7 @@ Open a new shell afterwards. `namecom completion <shell> --help` has more.
 |---|---|
 | `0` | Success |
 | `1` | API or other runtime error, a confirmation declined or a prompt cancelled (Ctrl-C), or a name that is not available — found by `domain check --exit-status`, or given to `domain register` |
-| `2` | Usage error: an unknown command or flag, a wrong number of arguments, or an invalid value. Also a write with no terminal to confirm it and no `--yes` (`confirmation_required`) |
+| `2` | Usage error: an unknown command or flag, a wrong number of arguments, or an invalid value. Also a write with no terminal to confirm it and no `--yes` (`confirmation_required`), or one a profile limit refuses (`profile_limit`) |
 | `3` | Authentication: credentials missing (an unknown profile included, named by `--profile` or `config use`), failing or rejected, a config file that cannot be read or written, or access denied (HTTP 401, or a 403 that is not about the domain itself — an expired domain's 403 exits 1) |
 | `4` | Not found (HTTP 404) |
 | `5` | Rate limited (HTTP 429), after the CLI's own retries |

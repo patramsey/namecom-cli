@@ -22,7 +22,7 @@ func TestShow_ReportsSources(t *testing.T) {
 		if err := runShow(cmd, nil); err != nil {
 			t.Fatalf("runShow: %v", err)
 		}
-		var got map[string]string
+		var got map[string]any
 		if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
 			t.Fatalf("parsing: %v\n%s", err, buf.String())
 		}
@@ -34,7 +34,7 @@ func TestShow_ReportsSources(t *testing.T) {
 		}
 		for k, v := range want {
 			if got[k] != v {
-				t.Errorf("%s = %q, want %q", k, got[k], v)
+				t.Errorf("%s = %v, want %q", k, got[k], v)
 			}
 		}
 	})
@@ -65,12 +65,12 @@ func TestShow_ReportsSources(t *testing.T) {
 		if err := runShow(cmd, nil); err != nil {
 			t.Fatalf("runShow: %v", err)
 		}
-		var got map[string]string
+		var got map[string]any
 		if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
 			t.Fatalf("parsing: %v\n%s", err, buf.String())
 		}
 		if got["tokenSource"] != config.SourceTokenCmd {
-			t.Errorf("tokenSource = %q, want token_cmd", got["tokenSource"])
+			t.Errorf("tokenSource = %v, want token_cmd", got["tokenSource"])
 		}
 	})
 }

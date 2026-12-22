@@ -153,6 +153,7 @@ func init() {
 
 	cmdutil.GroupCmd(Cmd)
 	cmdutil.MarkWrite(refundCmd)
+	cmdutil.MarkConfirms(refundCmd)
 	cmdutil.SetResult(refundCmd, output.KeysOf(coreapigo.RefundResponse{})...)
 	Cmd.AddCommand(listCmd, getCmd, refundCmd)
 }
