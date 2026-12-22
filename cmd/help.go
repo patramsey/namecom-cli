@@ -517,7 +517,7 @@ func globalFlagNames(cmd *cobra.Command) map[string]bool {
 		quiet := cmd.Annotations[cmdutil.RawOutputAnnotation] == ""
 		return map[string]bool{"output": true, "quiet": quiet, "yes": true, "dry-run": true}
 	case cmdutil.KindList:
-		return map[string]bool{"output": true, "quiet": true, "wide": true, "no-header": true}
+		return map[string]bool{"output": true, "quiet": true, "wide": true, "no-header": true, "no-pager": pages(cmd)}
 	}
 	return map[string]bool{"output": true}
 }

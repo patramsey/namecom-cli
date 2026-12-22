@@ -44,6 +44,11 @@ beats the config file.
                               $XDG_STATE_HOME on Linux, ~/Library/Application
                               Support on macOS and %LocalAppData% on Windows.
                               It holds DNS records, never credentials.
+  NAMECOM_PAGER               Pager for a list longer than the terminal, instead
+                              of PAGER. It runs as a shell command, so
+                              "less -S" works, and so would anything else: set
+                              it only to a command you trust. Empty or cat
+                              turns paging off, as --no-pager does.
   NAMECOM_NO_UPDATE_NOTIFIER  Set to 1 to never print the new-release notice.
 
 NAMECOM_USERNAME and NAMECOM_TOKEN are enough on their own: no config file or
@@ -59,7 +64,16 @@ Other variables:
                               --color overrides it.
   CLICOLOR_FORCE              Set to 1 to keep colour on when output is not a
                               terminal. --color overrides it.
+  PAGER                       The pager when NAMECOM_PAGER is not set. With
+                              neither, it is less if that is installed (never
+                              on Windows).
+  LESS                        less's options. When it is not set, less gets FRX,
+                              as git gives it: quit if the list fits, keep
+                              colour, leave the list on screen.
   BROWSER                     The browser 'namecom open' starts.
+
+Only a table a list command prints to a terminal is paged: never a pipe, -q,
+--jq or another -o, nor when TERM is dumb.
 
 Run 'namecom auth status' to see which config file and profile are in use.
 To save a profile without a terminal, pipe the token to 'namecom auth login

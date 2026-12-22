@@ -486,6 +486,10 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		body.Priority = &createPriority
 	}
 
+	w, err := prepareWait(cmd, domain, createType)
+	if err != nil {
+		return err
+	}
 	if createIfNotExists {
 		// A read, so it runs under --dry-run too: the preview then says
 		// whether anything would be sent. Its 404 is a domain not in the
@@ -495,7 +499,7 @@ func runCreate(cmd *cobra.Command, args []string) error {
 			return err
 		}
 		if existing != nil {
-			return reportExisting(cmd, existing, body)
+			return w.after(reportExisting(cmd, existing, body), existing, nil)
 		}
 	} else if _, err := cmdutil.DryRunDomain(cmd, domain); err != nil {
 		// Without that read, a dry run for a domain not in the account
@@ -532,13 +536,14 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	saved := savedRecord(record, createType, host, answer, body.TTL, body.Priority)
 	if out.QuietMode {
 		if record == nil || record.ID == nil {
 			out.Warn("the API did not return the new record's ID")
 			return nil
 		}
 		out.Quiet(strconv.Itoa(*record.ID))
-		return nil
+		return w.after(nil, saved, nil)
 	}
 
 	// The value the API stored, which can differ from the one sent:
@@ -546,8 +551,8 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	if stored := derefStr(record.Answer); stored != "" {
 		answer = stored
 	}
-	return printCreated(out, record, true, fmt.Sprintf("Created %s %s → %s (id %d)",
-		strings.ToUpper(createType), recordName(host, domain), answer, derefInt(record.ID)))
+	return w.after(printCreated(out, record, true, fmt.Sprintf("Created %s %s → %s (id %d)",
+		strings.ToUpper(createType), recordName(host, domain), answer, derefInt(record.ID))), saved, nil)
 }
 
 func runUpdate(cmd *cobra.Command, args []string) error {
@@ -700,12 +705,17 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 	}
 	name := fmt.Sprintf("%s %s (id %d)", string(body.Type), recordName(derefStr(body.Host), domain), id)
 
+	w, err := prepareWait(cmd, domain, string(body.Type))
+	if err != nil {
+		return err
+	}
+
 	// The flags ask for what the record already is: nothing is sent, under
 	// --dry-run too. The PUT used to be sent anyway and reported as "no
 	// values changed", with nothing in JSON to tell it from a change (#285).
 	changes := recordChanges(current, body)
 	if len(changes) == 0 {
-		return printUpdated(out, current, false, name+" already has these values: nothing to change")
+		return w.after(printUpdated(out, current, false, name+" already has these values: nothing to change"), current, nil)
 	}
 
 	if byName && cmdutil.IsDryRun(cmd) {
@@ -733,7 +743,7 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	rec.hintUndo()
-	return nil
+	return w.after(nil, savedRecord(updated, string(body.Type), derefStr(body.Host), body.Answer, body.TTL, body.Priority), current)
 }
 
 // printUpdated prints the record `dns update` changed, or found already as

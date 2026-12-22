@@ -276,7 +276,7 @@ func TestRootHelp_FlagSections(t *testing.T) {
 	got := renderHelp(t)
 	for heading, flags := range map[string][]string{
 		"Flags:":             {"--dry-run", "--yes", "--help", "--version"},
-		"Output Flags:":      {"--output", "--fields", "--jq", "--quiet", "--no-header", "--wide", "--color"},
+		"Output Flags:":      {"--output", "--fields", "--jq", "--quiet", "--no-header", "--wide", "--no-pager", "--color"},
 		"Credentials Flags:": {"--profile", "--username", "--token", "--sandbox"},
 		"Advanced Flags:":    {"--timeout", "--debug", "--debug-file", "--idempotency-key", "--base-url"},
 	} {
@@ -388,6 +388,7 @@ func TestRootHelp_ListsExitCodes(t *testing.T) {
 		"4  not found",
 		"5  rate limited",
 		"6  write outcome unknown",
+		"7  wait incomplete: the change was made",
 	} {
 		if !strings.Contains(rootCmd.Long, want) {
 			t.Errorf("root help does not contain %q:\n%s", want, rootCmd.Long)

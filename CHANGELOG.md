@@ -27,6 +27,11 @@ Output a script might notice:
 - `dns create`, `update`, `delete`, `import` and `sync` keep a record of
   their changes in a per-user state directory. Where it cannot be written
   they warn, and make the change as before. `NAMECOM_STATE_DIR` moves it.
+- A list longer than the terminal opens in a pager. Only when stdout is a
+  terminal and the output is a table, so pipes are unaffected; a script that
+  drives `namecom` through a pseudo-terminal should pass `--no-pager`.
+- Exit code 7 and the error types `not_served` and `wait_incomplete` are new.
+  Only `dns check --exit-status` and `--wait` produce them.
 
 ### Added
 - `dns update` and `dns delete` pick a record with `--host` and `--type` in
@@ -35,6 +40,16 @@ Output a script might notice:
 - `dns undo` puts back what the last DNS change made here replaced, after
   showing its plan, and refuses when the records have changed since.
   `dns history` lists the changes (#399).
+- `dns check <domain>` asks the domain's nameservers whether they serve the
+  records the API lists, and says which are missing or stale, and where. It
+  warns when the nameservers are not name.com's. `--exit-status` exits 1 if a
+  record is not served (#400).
+- `dns create --wait` and `dns update --wait` return once every nameserver
+  serves the record. After `--wait-timeout` (5m) they exit 7, which says the
+  change was made (#400).
+- Long lists open in a pager in a terminal: `NAMECOM_PAGER`, `PAGER`, or
+  `less` if it is installed. `--no-pager` or an empty `NAMECOM_PAGER` turns it
+  off (#400).
 - `namecom help agents`: one page of rules and recipes for scripts and AI
   agents (#398).
 - `namecom commands`: every command as data, with its arguments, flags, and

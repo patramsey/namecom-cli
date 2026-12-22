@@ -49,6 +49,7 @@ type globalFlags struct {
 	quiet     bool
 	noHeader  bool
 	wide      bool
+	noPager   bool
 	color     string
 	timeout   time.Duration
 	debug     bool
@@ -76,14 +77,17 @@ Quick start:
 Exit codes:
   0  success
   1  API or other runtime error, a prompt declined or cancelled, or a name
-     that is not available ('domain check --exit-status', 'domain register')
+     that is not available ('domain check --exit-status', 'domain register'),
+     or a record that is not served ('dns check --exit-status')
   2  usage error or confirmation required: a bad command, flag, argument or
      value, a write with no terminal to confirm it and no --yes, or one a
      profile limit refuses (read_only, max_price)
   3  authentication: credentials missing, failing or rejected, or access denied
   4  not found
   5  rate limited
-  6  write outcome unknown: a change failed in a way that may have gone through`
+  6  write outcome unknown: a change failed in a way that may have gone through
+  7  wait incomplete: the change was made, but --wait ended before every
+     nameserver served it`
 
 // rootCmd is the top-level `namecom` command. It configures the API client and
 // output renderer and stashes them on the context for every subcommand.
@@ -147,6 +151,10 @@ func run() int {
 	// command's own error is the one reported.
 	if ferr := endFilter(); err == nil {
 		err = ferr
+	}
+	// A list held back for the pager prints now, ahead of any error.
+	if perr := endPaging(); err == nil {
+		err = perr
 	}
 	if resolvedOut != nil && checksForUpdates(os.Args[1:]) {
 		// Not for a TAB: anything printed there lands mid-prompt.
@@ -371,6 +379,7 @@ func init() {
 	pf.StringSliceVar(&gf.fields, "fields", nil, "keep only these keys of each list item, or of the object, in this order (see 'namecom help formatting')")
 	pf.StringVar(&gf.jq, "jq", "", "filter the JSON output with a jq expression; strings print unquoted (see 'namecom help formatting')")
 	pf.BoolVar(&gf.wide, "wide", false, "keep every table column even if it overflows the terminal")
+	pf.BoolVar(&gf.noPager, "no-pager", false, "print a long list straight to the terminal, not through a pager (env: NAMECOM_PAGER, PAGER)")
 	pf.StringVar(&gf.color, "color", "auto", "colorize output: auto, always, never (env: NO_COLOR, CLICOLOR_FORCE)")
 	pf.DurationVar(&gf.timeout, "timeout", 30*time.Second, "total time budget for one API call, retries included")
 	pf.BoolVar(&gf.debug, "debug", false, "log HTTP requests/responses to stderr (token redacted)")
@@ -383,7 +392,7 @@ func init() {
 	// Root help lists these under headings, not as one block of 19 (#237).
 	// Unlisted flags, the ones nearly every write uses, come first.
 	for section, names := range map[string][]string{
-		"Output":      {"output", "fields", "jq", "quiet", "no-header", "wide", "color"},
+		"Output":      {"output", "fields", "jq", "quiet", "no-header", "wide", "no-pager", "color"},
 		"Credentials": {"profile", "username", "token", "sandbox"},
 		"Advanced":    {"timeout", "debug", "debug-file", "idempotency-key", "base-url"},
 	} {
@@ -476,6 +485,7 @@ func initOutputContext(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	startPaging(cmd, out)
 	if filter != nil {
 		out.BeginFilter(filter)
 	}
@@ -930,6 +940,14 @@ func errorInfo(err error) output.ErrorInfo {
 		info.Type = output.ErrorTypeUnavailable
 		return info
 	}
+	if _, ok := errors.AsType[*cmdutil.NotServedError](err); ok {
+		info.Type = output.ErrorTypeNotServed
+		return info
+	}
+	if _, ok := errors.AsType[*cmdutil.WaitIncompleteError](err); ok {
+		info.Type = output.ErrorTypeWaitIncomplete
+		return info
+	}
 	if isAPI {
 		switch {
 		case apiErr.AuthFailure():
@@ -982,7 +1000,7 @@ func (e *detailedError) ErrorDetails() any { return e.details }
 // exitCode maps an error to a CLI exit code following the documented table:
 //
 //	0 success, 1 API/runtime, 2 usage, 3 auth, 4 not-found, 5 rate-limited,
-//	6 write outcome unknown
+//	6 write outcome unknown, 7 change made but --wait not satisfied
 func exitCode(err error) int {
 	if err == nil {
 		return 0
@@ -1007,6 +1025,9 @@ func exitCode(err error) int {
 	// Ahead of the status: a 5xx write is 6, not 1. reportError wraps it.
 	if _, ok := errors.AsType[*api.OutcomeUnknownError](err); ok {
 		return 6
+	}
+	if _, ok := errors.AsType[*cmdutil.WaitIncompleteError](err); ok {
+		return 7
 	}
 	if apiErr, ok := errors.AsType[*api.APIError](err); ok {
 		// A 403 about the domain, such as an expired one, is not a
