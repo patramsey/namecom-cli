@@ -516,7 +516,8 @@ of them is a breaking change and is called out in the
   "unchanged"}`. When a change fails, that document still goes to stdout,
   with `failed` (and `outcomeUnknown: true` when it may have gone through)
   and `notAttempted`, and the error envelope goes to stderr.
-- **Warnings** — a `--base-url` or `NAMECOM_BASE_URL` that is not
+- **Warnings** — a list that stopped at its first page when neither `--page`
+  nor `--limit` was given, a `--base-url` or `NAMECOM_BASE_URL` that is not
   name.com, duplicate IDs dropped from `order refund`, records created before
   a `dns import` failed, an existing record's different TTL under
   `dns create --if-not-exists` — are
@@ -560,9 +561,7 @@ of them is a breaking change and is called out in the
   `tokenSource` and so on), and `suggestions` the full command lines an unknown command
   was probably meant to be (`["namecom dns delete"]`). `idempotencyKey` is
   set when a write's outcome is unknown (exit 6): the `X-Idempotency-Key`
-  the request carried. The envelope also has
-  a top-level `hint`, a copy of `error.hint` where older versions put it.
-  **It is deprecated** and will be removed in 0.6.0; read `error.hint`.
+  the request carried.
 
 `namecom api` is the one exception: it prints the API's response body exactly
 as received (`{"domains": [...]}`, not `{"data": [...]}`). It exists to reach

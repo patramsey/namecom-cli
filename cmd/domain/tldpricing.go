@@ -165,6 +165,7 @@ func runTLDPricing(cmd *cobra.Command, _ []string) error {
 		out.ListFooter(foot) // for a table --fields prints
 		return out.JSONList(prices, np, cmdutil.ListTotal(tldPricingPage, lastResult.TotalCount))
 	case output.FormatYAML:
+		out.ListFooter(foot) // for the warning that there is more
 		return out.YAMLList(prices, np, cmdutil.ListTotal(tldPricingPage, lastResult.TotalCount))
 	}
 	if len(prices) == 0 {

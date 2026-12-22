@@ -59,6 +59,7 @@ func ListPaging(cmd *cobra.Command, all bool, page, limit int) (Paging, error) {
 	if (limitSet || limit != 0) && (limit < 1 || limit > MaxPerPage) {
 		return Paging{}, usagef("--limit must be between 1 and %d (got %d)", MaxPerPage, limit)
 	}
+	Out(cmd).DefaultPage = !cmd.Flags().Changed("page") && !limitSet
 	if !AutoPage(cmd, all) {
 		if limit == 0 {
 			return Paging{}, nil
