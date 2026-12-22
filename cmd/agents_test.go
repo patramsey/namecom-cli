@@ -28,7 +28,13 @@ func TestAgentsTopic_CommandsRun(t *testing.T) {
 			if !strings.Contains(cmdline, "--dry-run") {
 				args = append(args, "--dry-run")
 			}
-			stdout, stderr, code, _ := runLimited(t, "", nil, args...)
+			// One A record at www, for the commands that pick it by name.
+			routes := map[string]reply{"GET /core/v1/domains/example.com/records": {body: `{"records":[{"id":42,"domainName":"example.com","host":"www","type":"A","answer":"192.0.2.42","ttl":300}],"totalCount":1}`}}
+			var first []string
+			if strings.HasPrefix(cmdline, "dns undo") {
+				routes, first = createdRecord, createRecord
+			}
+			stdout, stderr, code, _ := runLimitedAfter(t, "", routes, first, args...)
 			if code != 0 || (strings.TrimSpace(stdout) == "" && !strings.Contains(cmdline, " -q")) {
 				t.Errorf("exit %d, stdout %q, stderr:\n%s", code, stdout, stderr)
 			}

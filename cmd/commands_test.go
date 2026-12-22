@@ -18,7 +18,7 @@ import (
 // profile's read_only and `namecom commands` both rely on the mark (#398).
 var readCommands = []string{
 	"auth status", "commands", "completion bash", "completion fish", "completion powershell", "completion zsh",
-	"config list-profiles", "config show", "contact unverified", "dns export", "dns list", "dnssec get", "dnssec list",
+	"config list-profiles", "config show", "contact unverified", "dns export", "dns history", "dns list", "dnssec get", "dnssec list",
 	"domain auth-code", "domain check", "domain claims", "domain contacts get", "domain get", "domain list",
 	"domain pricing", "domain requirements", "domain search", "domain tld-pricing", "email get", "email list", "open",
 	"order get", "order list", "status", "transfer eligibility", "transfer get", "transfer list", "url get", "url list",
@@ -64,7 +64,7 @@ func TestEveryCommandIsClassified(t *testing.T) {
 func TestConfirms_MatchesBehaviour(t *testing.T) {
 	for name, inv := range writeInvocations(t) {
 		t.Run(name, func(t *testing.T) {
-			_, stderr, code, _ := runLimited(t, "", inv.routes, inv.args...)
+			_, stderr, code, _ := runLimitedAfter(t, "", inv.routes, inv.first, inv.args...)
 			asked := code == 2 && strings.Contains(stderr, output.ErrorTypeConfirmationRequired)
 			if asked && !cmdutil.Confirms(mustFind(t, inv.args)) {
 				t.Errorf("it needs --yes but is not marked with cmdutil.MarkConfirms:\n%s", stderr)

@@ -312,7 +312,7 @@ func TestMissingArgument_UsageInHint(t *testing.T) {
 		message, hint string
 	}{
 		{[]string{"dns", "list"}, "domain is required", "usage: namecom dns list <domain> [flags]"},
-		{[]string{"dns", "delete", "example.com"}, "id is required", "usage: namecom dns delete <domain> <id> [<id>...] [flags]"},
+		{[]string{"dns", "delete", "example.com"}, "id is required, or --host and --type to pick the record by name", "usage: namecom dns delete <domain> [<id>...] [flags]"},
 		{[]string{"order", "get"}, "id is required", "usage: namecom order get <id> [flags]"},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {

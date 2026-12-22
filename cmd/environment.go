@@ -38,6 +38,12 @@ beats the config file.
                               --base-url overrides it. Your credentials are sent
                               to whatever it names, and a warning says so when
                               that is not name.com.
+  NAMECOM_STATE_DIR           Directory for the record of DNS changes that
+                              'dns history' lists and 'dns undo' reverts. The
+                              default is namecom under ~/.local/state or
+                              $XDG_STATE_HOME on Linux, ~/Library/Application
+                              Support on macOS and %LocalAppData% on Windows.
+                              It holds DNS records, never credentials.
   NAMECOM_NO_UPDATE_NOTIFIER  Set to 1 to never print the new-release notice.
 
 NAMECOM_USERNAME and NAMECOM_TOKEN are enough on their own: no config file or

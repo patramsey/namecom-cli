@@ -17,6 +17,7 @@ import (
 	coreapigo "github.com/namedotcom/core-api-go"
 	"github.com/patramsey/namecom-cli/cmd/cmdutil"
 	"github.com/patramsey/namecom-cli/internal/api"
+	"github.com/patramsey/namecom-cli/internal/journal"
 	"github.com/patramsey/namecom-cli/internal/output"
 	"github.com/spf13/cobra"
 	"golang.org/x/text/encoding"
@@ -62,6 +63,8 @@ var (
 
 	// deleteIfExists is --if-exists.
 	deleteIfExists bool
+	// deleteHost, deleteType and deleteAnswer pick the record without an ID.
+	deleteHost, deleteType, deleteAnswer string
 )
 
 var listCmd = &cobra.Command{
@@ -108,12 +111,21 @@ be ASCII.`,
 }
 
 var updateCmd = &cobra.Command{
-	Use:   "update <domain> <id>",
+	Use:   "update <domain> [<id>]",
 	Short: "Update a DNS record (read-modify-write: only supplied flags are changed)",
-	Example: `  namecom dns update example.com 12345 --answer 1.2.3.4
+	Long: `Change a DNS record's values. Those no flag names are kept.
+
+With an ID, --host and --type are the record's new host and type. Without one
+they pick the record to update, and both are needed. If several records are
+there, nothing is changed and they are listed with their IDs. To move a record
+to another host or type, pass its ID.
+
+'dns undo' puts back what an update replaced.`,
+	Example: `  namecom dns update example.com --host www --type A --answer 1.2.3.4   # the A record at www
+  namecom dns update example.com 12345 --answer 1.2.3.4
   namecom dns update example.com 12345 --ttl 3600
   namecom dns update example.com 67890 --host www --answer example.com.   # a CNAME record`,
-	Args: cmdutil.ExactArgs(2),
+	Args: updateArgs,
 	RunE: runUpdate,
 	ValidArgsFunction: func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		if len(args) == 0 {
@@ -124,12 +136,18 @@ var updateCmd = &cobra.Command{
 }
 
 var deleteCmd = &cobra.Command{
-	Use:     "delete <domain> <id> [<id>...]",
+	Use:     "delete <domain> [<id>...]",
 	Aliases: []string{"rm"},
 	Short:   "Delete DNS records",
 	Long: `Delete DNS records by ID, which 'dns list' shows. Several IDs are
-confirmed once and deleted in order; the first failure stops the rest.`,
-	Example: `  namecom dns delete example.com 12345
+confirmed once and deleted in order; the first failure stops the rest.
+
+Without an ID, --host and --type pick the record, and --answer narrows them.
+If several match, nothing is deleted and they are listed with their IDs.
+
+'dns undo' creates deleted records again, except CAA records.`,
+	Example: `  namecom dns delete example.com --host www --type A
+  namecom dns delete example.com 12345
   namecom dns delete example.com 12345 12346
 
   # In a script, skip the confirmation; this deletes every TXT record:
@@ -137,7 +155,7 @@ confirmed once and deleted in order; the first failure stops the rest.`,
 
   # Skip records already gone, so a retry does not fail:
   namecom dns delete example.com 12345 --yes --if-exists`,
-	Args: cmdutil.MinimumNArgs(2),
+	Args: deleteArgs,
 	RunE: runDelete,
 	ValidArgsFunction: func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		if len(args) == 0 {
@@ -202,10 +220,15 @@ func init() {
 	// the command before runCreate could offer the guided form (#230).
 	// runCreate makes them a usage error itself when there is no terminal.
 
-	updateCmd.Flags().StringVar(&updateType, "type", "", "new record type")
-	updateCmd.Flags().StringVar(&updateHost, "host", "", "new host: www or www.example.com (@ or the domain for the apex)")
+	updateCmd.Flags().StringVar(&updateType, "type", "", "new record type; without an ID, the type of the record to update")
+	updateCmd.Flags().StringVar(&updateHost, "host", "", "new host: www or www.example.com (@ or the domain for the apex); without an ID, the host of the record to update")
 	updateCmd.Flags().StringVar(&updateAnswer, "answer", "", "new answer/value")
-	for _, c := range []*cobra.Command{createCmd, updateCmd} {
+	deleteCmd.Flags().BoolVar(&deleteIfExists, "if-exists", false, "succeed when a record does not exist, deleting the others")
+	deleteCmd.Flags().StringVar(&deleteHost, "host", "", "without an ID, the record's host: www or www.example.com (@ or the domain for the apex)")
+	deleteCmd.Flags().StringVar(&deleteType, "type", "", "without an ID, the record's type")
+	deleteCmd.Flags().StringVar(&deleteAnswer, "answer", "", "without an ID, only the record with this answer")
+	cmdutil.CompleteFlagValues(deleteCmd, "type", cmdutil.DNSRecordTypes)
+	for _, c := range []*cobra.Command{createCmd, updateCmd, deleteCmd} {
 		_ = c.Flags().SetAnnotation("answer", cmdutil.SuggestFlagFor, []string{"value", "content", "data", "target"})
 		_ = c.Flags().SetAnnotation("host", cmdutil.SuggestFlagFor, []string{"name", "subdomain"})
 	}
@@ -223,18 +246,16 @@ func init() {
 	_ = importCmd.MarkFlagRequired("file")
 	cmdutil.MarkFileFlags(importCmd.Flags(), "file")
 
-	deleteCmd.Flags().BoolVar(&deleteIfExists, "if-exists", false, "skip IDs whose record does not exist instead of failing")
-
 	cmdutil.GroupCmd(Cmd)
-	cmdutil.MarkWrite(createCmd, updateCmd, deleteCmd, importCmd, syncCmd)
-	cmdutil.MarkConfirms(deleteCmd, syncCmd)
+	cmdutil.MarkWrite(createCmd, updateCmd, deleteCmd, importCmd, syncCmd, undoCmd)
+	cmdutil.MarkConfirms(deleteCmd, syncCmd, undoCmd)
 	cmdutil.MarkNeverConfirms(createCmd, updateCmd, importCmd)
 	recordResult := append(output.KeysOf(coreapigo.Record{}), "changed")
 	cmdutil.SetResult(createCmd, recordResult...)
 	cmdutil.SetResult(updateCmd, recordResult...)
 	cmdutil.SetResult(syncCmd, output.KeysOf(syncResult{})...)
 	cmdutil.SetResult(importCmd, output.KeysOf(importResult{})...)
-	Cmd.AddCommand(listCmd, createCmd, updateCmd, deleteCmd, exportCmd, importCmd, syncCmd)
+	Cmd.AddCommand(listCmd, createCmd, updateCmd, deleteCmd, exportCmd, importCmd, syncCmd, undoCmd, historyCmd)
 }
 
 func runList(cmd *cobra.Command, args []string) error {
@@ -483,11 +504,13 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	}
 
 	var record *coreapigo.Record
+	rec := newRecording(cmd, domain, "dns create", createChange(&body))
 	sent, err := cmdutil.RunWrite(cmd, cmdutil.Write[coreapigo.DNSCreateRecordBody]{
 		Method: "POST",
 		Path:   fmt.Sprintf("/core/v1/domains/%s/records", domain),
 		Body:   body,
 	}, func(ctx context.Context, body coreapigo.DNSCreateRecordBody) error {
+		rec.start()
 		var err error
 		record, err = client.SDK().DNS.CreateRecord(ctx, &body)
 		if err == nil && (record == nil || derefInt(record.ID) <= 0) {
@@ -496,8 +519,12 @@ func runCreate(cmd *cobra.Command, args []string) error {
 			// (id 0)" and exited 0 having created nothing (#185, #187).
 			return &api.UnexpectedResponseError{Reason: "the response did not include the new record's ID"}
 		}
+		if err == nil {
+			rec.applied(record)
+		}
 		return api.FromSDKError(err)
 	})
+	rec.finish(err)
 	if err != nil && !createIfNotExists {
 		err = hintExisting(err, "pass --if-not-exists to treat an existing record as success")
 	}
@@ -531,15 +558,27 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	id, err := parseID(args[1])
-	if err != nil {
+	// Without an ID, --host and --type pick the record; with one they are
+	// its new values.
+	byName := len(args) == 1
+	var id int
+	if byName {
+		if err := checkSelector(cmd); err != nil {
+			return err
+		}
+	} else if id, err = parseID(args[1]); err != nil {
 		return err
 	}
+	setType, setHost := cmd.Flags().Changed("type") && !byName, cmd.Flags().Changed("host") && !byName
 	// Nothing to change is a usage error, as it is for `domain update`, and
 	// is caught before the record is fetched.
-	changed := false
-	for _, f := range []string{"type", "host", "answer", "ttl", "priority"} {
+	changed := setType || setHost
+	for _, f := range []string{"answer", "ttl", "priority"} {
 		changed = changed || cmd.Flags().Changed(f)
+	}
+	if !changed && byName {
+		return cmdutil.NewUsageErrorHint(errors.New("nothing to update — without an ID, --host and --type pick the record; pass at least one of --answer, --ttl, --priority"),
+			fmt.Sprintf("to give a record a new host or type, pass its ID: namecom dns update %s <id> --host …", domain))
 	}
 	if !changed {
 		return cmdutil.NewUsageError(errors.New("nothing to update — pass at least one of --type, --host, --answer, --ttl, --priority"))
@@ -552,17 +591,25 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 	// The new host is checked before the record is fetched: a bad one needs
 	// no request to refuse.
 	var newHost string
-	if cmd.Flags().Changed("host") {
+	if setHost {
 		if newHost, err = zoneHost(updateHost, domain); err != nil {
 			return err
 		}
 	}
 
 	// Read-modify-write: fetch existing record so unset flags don't blank fields.
-	current, err := client.SDK().DNS.GetRecord(cmd.Context(), &coreapigo.GetRecordRequest{
-		DomainName: domain,
-		ID:         id,
-	})
+	var current *coreapigo.Record
+	if byName {
+		if current, err = findForUpdate(cmd, domain); err != nil {
+			return err
+		}
+		id = derefInt(current.ID)
+	} else {
+		current, err = client.SDK().DNS.GetRecord(cmd.Context(), &coreapigo.GetRecordRequest{
+			DomainName: domain,
+			ID:         id,
+		})
+	}
 	if err != nil {
 		// Convert first: IsNotFound inspects *api.APIError, and an unconverted
 		// SDK error would fall through to the generic message and exit 1
@@ -593,7 +640,7 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 		body.Priority = &updatePriority
 	}
 
-	if cmd.Flags().Changed("type") {
+	if setType {
 		// The update endpoint rejects CAA just as create does.
 		if err := cmdutil.ValidDNSCreateType(updateType); err != nil {
 			return err
@@ -612,10 +659,10 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 	// An MX or SRV record made a type without a priority: the fetched one
 	// is not sent, as the API would drop it and the preview would show a
 	// body that is not what gets stored (#323).
-	if cmd.Flags().Changed("type") && !typeHasPriority(string(body.Type)) {
+	if setType && !typeHasPriority(string(body.Type)) {
 		body.Priority = nil
 	}
-	if cmd.Flags().Changed("host") {
+	if setHost {
 		body.Host = &newHost
 	}
 	if cmd.Flags().Changed("answer") {
@@ -632,7 +679,7 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 			out.Warn(w)
 		}
 		body.Answer = answer
-	} else if cmd.Flags().Changed("type") {
+	} else if setType {
 		// Type changed but answer kept from the existing record: re-validate the
 		// existing answer against the new type so the mismatch is caught client-side
 		// rather than returning a cryptic 422 from the API.
@@ -661,20 +708,32 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 		return printUpdated(out, current, false, name+" already has these values: nothing to change")
 	}
 
+	if byName && cmdutil.IsDryRun(cmd) {
+		out.Note("Updating " + livePlanRecord(current).summary())
+	}
 	var updated *coreapigo.Record
+	rec := newRecording(cmd, domain, "dns update", updateChange(journalLive(current, id), &body))
 	sent, err := cmdutil.RunWrite(cmd, cmdutil.Write[coreapigo.DNSUpdateRecordBody]{
 		Method: "PUT",
 		Path:   fmt.Sprintf("/core/v1/domains/%s/records/%d", domain, id),
 		Body:   body,
 	}, func(ctx context.Context, body coreapigo.DNSUpdateRecordBody) error {
+		rec.start()
 		var err error
-		updated, err = client.SDK().DNS.UpdateRecord(ctx, &body)
+		if updated, err = client.SDK().DNS.UpdateRecord(ctx, &body); err == nil {
+			rec.applied(updated)
+		}
 		return api.FromSDKError(err)
 	})
+	rec.finish(err)
 	if err != nil || !sent {
 		return err
 	}
-	return printUpdated(out, updated, true, "Updated "+name+": "+strings.Join(changes, ", "))
+	if err := printUpdated(out, updated, true, "Updated "+name+": "+strings.Join(changes, ", ")); err != nil {
+		return err
+	}
+	rec.hintUndo()
+	return nil
 }
 
 // printUpdated prints the record `dns update` changed, or found already as
@@ -698,6 +757,10 @@ func runDelete(cmd *cobra.Command, args []string) error {
 	// Several IDs are deleted in the order given, after one confirmation
 	// (#244). A repeated ID is deleted once: the second DELETE would 404.
 	var ids []int
+	byName := len(args) == 1
+	if err := checkDeleteFlags(cmd, byName); err != nil {
+		return err
+	}
 	for _, a := range args[1:] {
 		id, err := parseID(a)
 		if err != nil {
@@ -715,12 +778,20 @@ func runDelete(cmd *cobra.Command, args []string) error {
 	var writes []cmdutil.Write[cmdutil.NoBody]
 	var summaries []string
 	var present, absent []int
+	var changes []journal.Change
 	// One ID is one GET; several are found in the records list, one request
 	// rather than one each (#323). A missing record under --if-exists is not
 	// a failure: it comes back nil.
-	stop := out.Spin("Fetching record…")
 	var currents []*coreapigo.Record
-	if len(ids) == 1 {
+	stop := out.Spin("Fetching record…")
+	if byName {
+		var current *coreapigo.Record
+		if current, err = findForDelete(cmd, domain); err == nil && current == nil {
+			stop()
+			return nil // --if-exists, and it says so
+		}
+		ids, currents = []int{derefInt(current.GetID())}, []*coreapigo.Record{current}
+	} else if len(ids) == 1 {
 		currents, err = cmdutil.FetchEach(cmd.Context(), ids, func(ctx context.Context, id int) (*coreapigo.Record, error) {
 			r, err := client.SDK().DNS.GetRecord(ctx, &coreapigo.GetRecordRequest{DomainName: domain, ID: id})
 			if err = api.FromSDKError(err); cmdutil.IsNotFound(err) {
@@ -745,7 +816,15 @@ func runDelete(cmd *cobra.Command, args []string) error {
 			continue
 		}
 		present = append(present, id)
-		summaries = append(summaries, recordSummary(current))
+		summary := recordSummary(current)
+		if byName {
+			summary = livePlanRecord(current).summary() // with its ID
+			if cmdutil.IsDryRun(cmd) {
+				out.Note("Deleting " + summary)
+			}
+		}
+		summaries = append(summaries, summary)
+		changes = append(changes, deleteChange(journalLive(current, id)))
 		writes = append(writes, cmdutil.Write[cmdutil.NoBody]{
 			Method: "DELETE",
 			Path:   fmt.Sprintf("/core/v1/domains/%s/records/%d", domain, id),
@@ -773,14 +852,21 @@ func runDelete(cmd *cobra.Command, args []string) error {
 	// A DELETE has no body to carry its ID, so send counts through ids:
 	// RunWrites sends the writes one at a time, in order.
 	next := 0
+	rec := newRecording(cmd, domain, "dns delete", changes...)
 	done, err := cmdutil.RunWrites(cmd, prompt, writes, func(ctx context.Context, _ cmdutil.NoBody) error {
+		rec.start()
 		id := ids[next]
 		next++
-		return api.FromSDKError(client.SDK().DNS.DeleteRecord(ctx, &coreapigo.DeleteRecordRequest{
+		err := client.SDK().DNS.DeleteRecord(ctx, &coreapigo.DeleteRecordRequest{
 			DomainName: domain,
 			ID:         id,
-		}))
+		})
+		if err == nil {
+			rec.applied(nil)
+		}
+		return api.FromSDKError(err)
 	})
+	rec.finish(err)
 	if cmdutil.IsDryRun(cmd) {
 		return err
 	}
@@ -793,7 +879,11 @@ func runDelete(cmd *cobra.Command, args []string) error {
 	for _, id := range asked {
 		switch {
 		case slices.Contains(deleted, id):
-			res.Add(output.ResultItem{Domain: domain, ID: id, Changed: true, Message: fmt.Sprintf("Deleted record %d from %s", id, domain)})
+			what := fmt.Sprintf("record %d", id)
+			if byName {
+				what = summaries[0]
+			}
+			res.Add(output.ResultItem{Domain: domain, ID: id, Changed: true, Message: fmt.Sprintf("Deleted %s from %s", what, domain)})
 		case slices.Contains(absent, id) && (out.Format == output.FormatJSON || out.Format == output.FormatYAML):
 			res.Add(output.ResultItem{Domain: domain, ID: id, Message: fmt.Sprintf("Record %d is not on %s: nothing to delete", id, domain)})
 		}
@@ -805,6 +895,9 @@ func runDelete(cmd *cobra.Command, args []string) error {
 	res.Print(summary)
 	if err != nil && done > 0 {
 		return fmt.Errorf("deleting record %d: %w — stopped after deleting %d of %d records", ids[done], err, done, len(ids))
+	}
+	if err == nil {
+		rec.hintUndo()
 	}
 	return err
 }
@@ -989,9 +1082,11 @@ func runImport(cmd *cobra.Command, args []string) error {
 	created := 0
 	res := importResult{Success: true, Created: []planRecord{}}
 	var previews []output.DryRunRequest
-	for _, r := range records {
+	bodies := make([]coreapigo.DNSCreateRecordBody, len(records))
+	changes := make([]journal.Change, len(records))
+	for i, r := range records {
 		ttl := r.TTL
-		body := coreapigo.DNSCreateRecordBody{
+		bodies[i] = coreapigo.DNSCreateRecordBody{
 			DomainName: domain,
 			Type:       coreapigo.DNSCreateRecordBodyType(r.Type),
 			Host:       r.Host,
@@ -999,7 +1094,14 @@ func runImport(cmd *cobra.Command, args []string) error {
 			TTL:        &ttl,
 			Priority:   r.Priority,
 		}
-
+		changes[i] = createChange(&bodies[i])
+	}
+	journaled := newRecording(cmd, domain, "dns import", changes...)
+	if !dryRun {
+		journaled.start()
+	}
+	for i, r := range records {
+		body := bodies[i]
 		if dryRun {
 			previews = append(previews, output.DryRunRequest{
 				Method: "POST", Path: fmt.Sprintf("/core/v1/domains/%s/records", domain), Body: body,
@@ -1010,6 +1112,7 @@ func runImport(cmd *cobra.Command, args []string) error {
 		rec, err := client.SDK().DNS.CreateRecord(cmd.Context(), &body)
 		if err != nil {
 			err = api.MarkWrite(err) // not sent through RunWrite, so marked here
+			journaled.finish(err)
 			if !importSkipExisting {
 				err = hintExisting(err, "pass --skip-existing to skip records already in the zone")
 			}
@@ -1030,6 +1133,7 @@ func runImport(cmd *cobra.Command, args []string) error {
 				body.Type, body.Host, created, len(records), err)
 		}
 		created++
+		journaled.applied(rec)
 		// The record as created, with the ID the API gave it and the
 		// answer it stored, as `dns sync` reports what it applied (#360).
 		pr := inputPlanRecord(r)
@@ -1050,6 +1154,7 @@ func runImport(cmd *cobra.Command, args []string) error {
 		// parses every request at once rather than a stream of them.
 		return out.DryRunAll(previews)
 	}
+	journaled.finish(nil)
 	// -q prints the new records' IDs, as `dns create -q` prints its one; it
 	// printed nothing.
 	var ids []string
@@ -1081,6 +1186,7 @@ func runImport(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 	out.Success(res.Message)
+	journaled.hintUndo()
 	return nil
 }
 

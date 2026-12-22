@@ -212,6 +212,8 @@ func runWithTerminal(t *testing.T, terminal bool, args ...string) (stdout, stder
 // requestCase is one row of TestRequestCounts.
 type requestCase struct {
 	args []string
+	// first is a command run before it, whose requests are not counted.
+	first []string
 	// terminal runs the command as if at a terminal, with every
 	// confirmation answered yes.
 	terminal bool
@@ -825,6 +827,57 @@ func TestRequestCounts(t *testing.T) {
 			},
 		},
 
+		"dns update, by host and type": {
+			args:   []string{"dns", "update", "example.com", "--host", "www", "--type", "A", "--ttl", "600"},
+			routes: map[string]reply{"GET /core/v1/domains/example.com/records": {200, `{"records":[` + stubRecord(42) + `],"totalCount":1,"lastPage":1}`}},
+			why:    "the zone stands in for the GET of the record: one read either way",
+			want: []string{
+				"GET /core/v1/domains/example.com/records?page=1&perPage=1000",
+				"PUT /core/v1/domains/example.com/records/42",
+			},
+		},
+		"dns update, by host and type, nothing to change": {
+			args: []string{"dns", "update", "example.com", "--host", "www", "--type", "A"},
+			code: 2,
+		},
+		"dns delete, by host, type and answer": {
+			args: []string{"dns", "delete", "example.com", "--host", "www", "--type", "A", "--answer", "192.0.2.43", "--yes"},
+			want: []string{
+				"GET /core/v1/domains/example.com/records?page=1&perPage=1000",
+				"DELETE /core/v1/domains/example.com/records/43",
+			},
+		},
+		"dns delete, by host and type, two match": {
+			args: []string{"dns", "delete", "example.com", "--host", "www", "--type", "A", "--yes"},
+			code: 2,
+			want: []string{
+				"GET /core/v1/domains/example.com/records?page=1&perPage=1000",
+			},
+		},
+		"dns delete, by host and type, --if-exists, none": {
+			args: []string{"dns", "delete", "example.com", "--host", "gone", "--type", "A", "--if-exists", "--yes"},
+			why:  "the zone read has already shown that the domain exists",
+			want: []string{
+				"GET /core/v1/domains/example.com/records?page=1&perPage=1000",
+			},
+		},
+		"dns undo": {
+			args: []string{"dns", "undo", "example.com", "--yes"}, routes: createdRecord, first: createRecord,
+			why: "the zone is read once, to check that the change is still as it was left",
+			want: []string{
+				"GET /core/v1/domains/example.com/records?page=1&perPage=1000",
+				"DELETE /core/v1/domains/example.com/records/44",
+			},
+		},
+		"dns undo --dry-run": {
+			args: []string{"dns", "undo", "example.com", "--dry-run"}, routes: createdRecord, first: createRecord,
+			want: []string{
+				"GET /core/v1/domains/example.com/records?page=1&perPage=1000",
+			},
+		},
+		"dns undo, no history": {args: []string{"dns", "undo", "example.com", "--yes"}, code: 1},
+		"dns history":          {args: []string{"dns", "history", "example.com"}, first: createRecord},
+
 		// dnssec
 		"dnssec list": {
 			args: []string{"dnssec", "list", "example.com"},
@@ -1379,13 +1432,14 @@ func TestRequestCounts(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			// cobra adds __complete only once it runs; the command it
 			// completes for is the one with flags to reset.
-			resetFlags(t, slices.DeleteFunc(slices.Clone(tc.args), func(a string) bool { return a == "__complete" }))
 			srv, requests := apiStub(t, tc.routes)
+			before := runFirst(t, srv.URL, tc.first, requests)
+			resetFlags(t, slices.DeleteFunc(slices.Clone(tc.args), func(a string) bool { return a == "__complete" }))
 			_, stderr, code := runWithTerminal(t, tc.terminal, append([]string{"--base-url", srv.URL}, tc.args...)...)
 			if code != tc.code {
 				t.Errorf("exit %d, want %d; stderr:\n%s", code, tc.code, stderr)
 			}
-			if got := requests(); !matchSteps(got, tc.want) {
+			if got := requests()[before:]; !matchSteps(got, tc.want) {
 				t.Errorf("namecom %s sent %d requests, want %d:\n got: %#v\nwant: %#v",
 					strings.Join(tc.args, " "), len(got), stepCount(tc.want), got, tc.want)
 				if tc.why != "" {

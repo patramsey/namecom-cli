@@ -98,7 +98,6 @@ type syncResult struct {
 
 func runSync(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
-	client := cmdutil.APIClient(cmd)
 	domain, err := cmdutil.DomainArg(args, 0)
 	if err != nil {
 		return err
@@ -136,13 +135,7 @@ func runSync(cmd *cobra.Command, args []string) error {
 	// The dry run never prompts and sends nothing; it is the plan, plus the
 	// exact requests a real run makes.
 	if cmdutil.IsDryRun(cmd) {
-		plan.DryRun = true
-		plan.Requests = []output.DryRunRequest{}
-		for _, o := range plan.ops {
-			r := o.request(domain)
-			r.DryRun = true
-			plan.Requests = append(plan.Requests, r)
-		}
+		plan.setDryRun()
 		return printPlan(out, plan)
 	}
 
@@ -169,29 +162,10 @@ func runSync(cmd *cobra.Command, args []string) error {
 	}
 
 	res := &syncResult{Domain: domain, Applied: []syncChange{}, Unchanged: plan.Unchanged}
-	stop = out.Spin("Applying changes…")
-	for i, o := range plan.ops {
-		rec, err := applyOp(cmd, client, domain, o)
-		if err != nil {
-			stop()
-			err = api.MarkWrite(err)
-			res.Changed = len(res.Applied) > 0
-			res.Failed = &syncFailure{syncChange: syncChange{Action: o.action, planRecord: o.record}, Error: err.Error()}
-			// Decided here, while the failed write is the client's last
-			// request, rather than by the root command (#243).
-			if unknown, ok := errors.AsType[*api.OutcomeUnknownError](client.OutcomeUnknown(err)); ok {
-				res.Failed.OutcomeUnknown = true
-				err = &syncOutcomeUnknownError{unknown}
-			}
-			for _, rest := range plan.ops[i+1:] {
-				res.NotAttempted = append(res.NotAttempted, syncChange{Action: rest.action, planRecord: rest.record})
-			}
-			return syncFailed(out, res, err)
-		}
-		res.Applied = append(res.Applied, syncChange{Action: o.action, planRecord: rec})
+	rec := newRecording(cmd, domain, "dns sync", opChanges(plan.ops)...)
+	if err := applyPlan(cmd, plan, res, rec); err != nil {
+		return syncFailed(out, res, res, "sync", err)
 	}
-	stop()
-	res.Changed = len(res.Applied) > 0
 
 	if out.Quiet() {
 		return nil
@@ -201,49 +175,95 @@ func runSync(cmd *cobra.Command, args []string) error {
 		return printResult(out, res)
 	}
 	out.Success(fmt.Sprintf("Synced %s: %s", domain, appliedCounts(res.Applied)))
+	rec.hintUndo()
 	return nil
 }
 
-// applyOp sends one write of a plan, and returns the record as it now is: a
-// create's carries the ID the API gave it.
-func applyOp(cmd *cobra.Command, client *api.Client, domain string, o syncOp) (planRecord, error) {
+// setDryRun makes p the document a dry run prints: the plan, plus the exact
+// requests a real run makes.
+func (p *syncPlan) setDryRun() {
+	p.DryRun = true
+	p.Requests = []output.DryRunRequest{}
+	for _, o := range p.ops {
+		r := o.request(p.Domain)
+		r.DryRun = true
+		p.Requests = append(p.Requests, r)
+	}
+}
+
+// applyPlan sends plan's writes in order, recording them in rec, and stops at
+// the first failure, which it returns. res is filled in with what was
+// applied, what failed and what was not attempted.
+func applyPlan(cmd *cobra.Command, plan *syncPlan, res *syncResult, rec *recording) error {
+	client := cmdutil.APIClient(cmd)
+	defer cmdutil.Out(cmd).Spin("Applying changes…")()
+	rec.start()
+	for i, o := range plan.ops {
+		applied, stored, err := applyOp(cmd, client, plan.Domain, o)
+		if err != nil {
+			err = api.MarkWrite(err)
+			rec.finish(err)
+			res.Failed = &syncFailure{syncChange: syncChange{Action: o.action, planRecord: o.record}, Error: err.Error()}
+			// Decided here, while the failed write is the client's last
+			// request, rather than by the root command (#243).
+			if unknown, ok := errors.AsType[*api.OutcomeUnknownError](client.OutcomeUnknown(err)); ok {
+				res.Failed.OutcomeUnknown = true
+				err = unknown
+			}
+			for _, rest := range plan.ops[i+1:] {
+				res.NotAttempted = append(res.NotAttempted, syncChange{Action: rest.action, planRecord: rest.record})
+			}
+			return err
+		}
+		rec.applied(stored)
+		res.Changed = true
+		res.Applied = append(res.Applied, syncChange{Action: o.action, planRecord: applied})
+	}
+	rec.finish(nil)
+	return nil
+}
+
+// applyOp sends one write of a plan, and returns the record as it now is — a
+// create's carries the ID the API gave it — and the API's own answer, nil for
+// a delete.
+func applyOp(cmd *cobra.Command, client *api.Client, domain string, o syncOp) (planRecord, *coreapigo.Record, error) {
 	ctx := cmd.Context()
 	rec := o.record
 	switch o.action {
 	case "create":
 		created, err := client.SDK().DNS.CreateRecord(ctx, o.create)
 		if err != nil {
-			return rec, api.FromSDKError(err)
+			return rec, nil, api.FromSDKError(err)
 		}
 		if created == nil || derefInt(created.ID) <= 0 {
 			// As in `dns create`: a 2xx without an ID is not proof the
 			// record exists (#185).
-			return rec, &api.UnexpectedResponseError{Reason: "the response did not include the new record's ID"}
+			return rec, nil, &api.UnexpectedResponseError{Reason: "the response did not include the new record's ID"}
 		}
 		rec.ID = *created.ID
+		return rec, created, nil
 	case "update":
-		_, err := client.SDK().DNS.UpdateRecord(ctx, o.update)
-		if err != nil {
-			return rec, api.FromSDKError(err)
-		}
-	default:
-		err := client.SDK().DNS.DeleteRecord(ctx, &coreapigo.DeleteRecordRequest{DomainName: domain, ID: o.id})
-		if err != nil {
-			return rec, api.FromSDKError(err)
-		}
+		updated, err := client.SDK().DNS.UpdateRecord(ctx, o.update)
+		return rec, updated, api.FromSDKError(err)
 	}
-	return rec, nil
+	err := client.SDK().DNS.DeleteRecord(ctx, &coreapigo.DeleteRecordRequest{DomainName: domain, ID: o.id})
+	return rec, nil, api.FromSDKError(err)
 }
 
 // syncFailed reports a sync that stopped at res.Failed: the result document
 // in JSON and YAML, so a script sees exactly what landed, and in table mode
 // warnings naming each applied write, printed after the error line (#360).
-// The returned error keeps the API error's exit code.
-func syncFailed(out *output.Config, res *syncResult, err error) error {
+// The returned error keeps the API error's exit code. doc is that document,
+// res or one built on it, and again the command to run once the problem is
+// fixed: "sync", or "dns undo".
+func syncFailed(out *output.Config, res *syncResult, doc any, again string, err error) error {
+	if unknown, ok := errors.AsType[*api.OutcomeUnknownError](err); ok {
+		err = &syncOutcomeUnknownError{unknown, again}
+	}
 	var after []string
 	switch out.Format {
 	case output.FormatJSON, output.FormatYAML:
-		if perr := printResult(out, res); perr != nil {
+		if perr := printResult(out, doc); perr != nil {
 			return perr
 		}
 	default:
@@ -256,7 +276,7 @@ func syncFailed(out *output.Config, res *syncResult, err error) error {
 			}
 		}
 		if n := len(res.NotAttempted); n > 0 {
-			after = append(after, fmt.Sprintf("%s not attempted — run sync again after fixing the problem; it plans from the live zone", output.Plural(n, "change")))
+			after = append(after, fmt.Sprintf("%s not attempted — run %s again after fixing the problem; it plans from the live zone", output.Plural(n, "change"), again))
 		}
 	}
 	total := len(res.Applied) + 1 + len(res.NotAttempted)
@@ -286,15 +306,18 @@ func (e *syncAftermathError) Aftermath() []string { return e.lines }
 // retried by pinning one request's key — the next run sends other requests —
 // but by running it again, which plans from the live zone and so does not
 // repeat a change that landed.
-type syncOutcomeUnknownError struct{ error }
+type syncOutcomeUnknownError struct {
+	error
+	again string
+}
 
 func (e *syncOutcomeUnknownError) Unwrap() error { return e.error }
 
 func (e *syncOutcomeUnknownError) UserHint() string {
-	return "outcome unknown: that change may or may not have been made — run sync again; it plans from the live zone, so a change that landed is not repeated"
+	return "outcome unknown: that change may or may not have been made — run " + e.again + " again; it plans from the live zone, so a change that landed is not repeated"
 }
 
-func printResult(out *output.Config, res *syncResult) error {
+func printResult(out *output.Config, res any) error {
 	switch out.Format {
 	case output.FormatYAML:
 		return out.YAML(res)

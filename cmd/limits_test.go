@@ -15,6 +15,16 @@ import (
 // "read_only: true", against apiStub.
 func runLimited(t *testing.T, limits string, routes map[string]reply, args ...string) (stdout, stderr string, code int, reqs []string) {
 	t.Helper()
+	return runLimitedAfter(t, limits, routes, nil, args...)
+}
+
+// runLimitedAfter is runLimited after first, a command that args depends on,
+// has run without the limits. reqs are those args sent.
+func runLimitedAfter(t *testing.T, limits string, routes map[string]reply, first []string, args ...string) (stdout, stderr string, code int, reqs []string) {
+	t.Helper()
+	srv, got := apiStub(t, routes)
+	withConfig(t, loneProfile)
+	n := runFirst(t, srv.URL, first, got)
 	profile := loneProfile
 	for l := range strings.SplitSeq(limits, "\n") {
 		if l != "" {
@@ -23,9 +33,8 @@ func runLimited(t *testing.T, limits string, routes map[string]reply, args ...st
 	}
 	withConfig(t, profile)
 	resetFlags(t, args)
-	srv, got := apiStub(t, routes)
 	stdout, stderr, code = runContract(t, append([]string{"--base-url", srv.URL}, args...)...)
-	return stdout, stderr, code, got()
+	return stdout, stderr, code, got()[n:]
 }
 
 // refusedByLimit fails unless stderr is a profile_limit error and nothing in
@@ -68,13 +77,13 @@ func TestReadOnly_EveryWrite(t *testing.T) {
 			continue // they change the config file, not the account
 		}
 		t.Run(name, func(t *testing.T) {
-			_, stderr, code, reqs := runLimited(t, "read_only: true", inv.routes, append([]string{"--yes"}, inv.args...)...)
+			_, stderr, code, reqs := runLimitedAfter(t, "read_only: true", inv.routes, inv.first, append([]string{"--yes"}, inv.args...)...)
 			refusedByLimit(t, stderr, code, reqs)
 			if len(reqs) != 0 {
 				t.Errorf("sent %v before refusing", reqs)
 			}
 
-			stdout, stderr, code, reqs := runLimited(t, "read_only: true", inv.routes, append([]string{"--dry-run"}, inv.args...)...)
+			stdout, stderr, code, reqs := runLimitedAfter(t, "read_only: true", inv.routes, inv.first, append([]string{"--dry-run"}, inv.args...)...)
 			if name == "transfer create" {
 				code = 0 // the stub has the domain in the account already
 				stdout = "-"

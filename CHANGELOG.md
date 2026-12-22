@@ -22,8 +22,19 @@ Output a script might notice:
   `--page` nor `--limit` was given, prints a `{"warnings": [...]}` document
   on stderr. stdout is unchanged. A script that merges the streams
   (`2>&1`) should pass `--all` or `--limit`.
+- `dns update` and `dns delete` without an ID, but with `--host` and
+  `--type`, now act on the record there. They were usage errors.
+- `dns create`, `update`, `delete`, `import` and `sync` keep a record of
+  their changes in a per-user state directory. Where it cannot be written
+  they warn, and make the change as before. `NAMECOM_STATE_DIR` moves it.
 
 ### Added
+- `dns update` and `dns delete` pick a record with `--host` and `--type` in
+  place of its ID; `dns delete` also takes `--answer`. If several match,
+  nothing is changed and they are listed with their IDs (#399).
+- `dns undo` puts back what the last DNS change made here replaced, after
+  showing its plan, and refuses when the records have changed since.
+  `dns history` lists the changes (#399).
 - `namecom help agents`: one page of rules and recipes for scripts and AI
   agents (#398).
 - `namecom commands`: every command as data, with its arguments, flags, and
