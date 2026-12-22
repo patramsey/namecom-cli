@@ -18,7 +18,7 @@ import (
 // profile's read_only and `namecom commands` both rely on the mark (#398).
 var readCommands = []string{
 	"auth status", "commands", "completion bash", "completion fish", "completion powershell", "completion zsh",
-	"config list-profiles", "config show", "contact unverified", "dns export", "dns history", "dns list", "dnssec get", "dnssec list",
+	"config list-profiles", "config show", "contact unverified", "dns check", "dns export", "dns history", "dns list", "dnssec get", "dnssec list",
 	"domain auth-code", "domain check", "domain claims", "domain contacts get", "domain get", "domain list",
 	"domain pricing", "domain requirements", "domain search", "domain tld-pricing", "email get", "email list", "open",
 	"order get", "order list", "status", "transfer eligibility", "transfer get", "transfer list", "url get", "url list",
@@ -173,7 +173,7 @@ func TestCommands_FormatsAndErrors(t *testing.T) {
 		resetFlags(t, []string{"commands"})
 		return runContract(t, append([]string{"commands"}, args...)...)
 	}
-	if stdout, _, code := run("dns", "-q"); code != 0 || !strings.HasPrefix(stdout, "dns create\ndns delete\n") {
+	if stdout, _, code := run("dns", "-q"); code != 0 || !strings.HasPrefix(stdout, "dns check\ndns create\ndns delete\n") {
 		t.Errorf("-q: exit %d\n%s", code, stdout)
 	}
 	if stdout, _, code := run("dns", "create", "-o", "tsv"); code != 0 ||

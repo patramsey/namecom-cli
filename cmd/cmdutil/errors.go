@@ -302,6 +302,34 @@ func (e *UnavailableError) Error() string { return e.Msg }
 // UserHint returns Hint, or "" when the message says enough.
 func (e *UnavailableError) UserHint() string { return e.Hint }
 
+// NotServedError is `dns check --exit-status`'s failure: records the domain's
+// nameservers do not serve as the API lists them. Like UnavailableError,
+// nothing went wrong, and it exits 1.
+type NotServedError struct{ Msg string }
+
+func (e *NotServedError) Error() string { return e.Msg }
+
+// UserHint is empty: the table already says what is wrong with each record.
+func (e *NotServedError) UserHint() string { return "" }
+
+// WaitIncompleteError is --wait ending, by --wait-timeout or Ctrl-C, before
+// every nameserver served a change that was made. It has exit code 7 to
+// itself: any other would read as a write that failed (1) or may have (6),
+// and send a script to make the change again.
+type WaitIncompleteError struct {
+	Msg     string
+	Hint    string
+	Details any
+}
+
+func (e *WaitIncompleteError) Error() string { return e.Msg }
+
+// UserHint says not to repeat the write, and how to look again.
+func (e *WaitIncompleteError) UserHint() string { return e.Hint }
+
+// ErrorDetails returns Details for the JSON error envelope.
+func (e *WaitIncompleteError) ErrorDetails() any { return e.Details }
+
 // RequireField returns an *api.UnexpectedResponseError when value, the field
 // that identifies the resource a get command fetched, is its zero value — an
 // empty string or a nil pointer. what names it for the message: "the domain

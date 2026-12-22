@@ -1407,6 +1407,8 @@ const (
 	ErrorTypeAborted              = "aborted"
 	ErrorTypeNetwork              = "network"
 	ErrorTypeUnavailable          = "unavailable"
+	ErrorTypeNotServed            = "not_served"
+	ErrorTypeWaitIncomplete       = "wait_incomplete"
 	ErrorTypeAPI                  = "api"
 )
 

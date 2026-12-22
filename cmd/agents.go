@@ -56,6 +56,8 @@ Exit codes:
   6  Outcome unknown: the change may have been made. Do not just retry.
      Read the state back first. If nothing changed, run the same command
      with --idempotency-key and the key in error.idempotencyKey.
+  7  The change was made, but --wait (dns create, dns update) ended before
+     every nameserver served it. Do not repeat it; 'dns check' looks again.
 
 Recipes:
 

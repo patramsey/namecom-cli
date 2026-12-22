@@ -164,7 +164,7 @@ namecom open mycoolstartup.com
 | Group | Commands |
 |---|---|
 | `domain` | `list` `get` `search` `check` `register` `renew` `lock` `autorenew` `privacy` `set-ns` `contacts` `auth-code` `pricing` `tld-pricing` `update` `claims` `requirements` |
-| `dns` | `list` `create` `update` `delete` `export` `import` `sync` `undo` `history` |
+| `dns` | `list` `create` `update` `delete` `export` `import` `sync` `undo` `history` `check` |
 | `dnssec` | `list` `get` `create` `delete` |
 | `transfer` | `list` `get` `create` `cancel` `eligibility` `internal-in` `cancel-outbound` |
 | `email` | `list` `get` `create` `update` `delete` |
@@ -210,7 +210,15 @@ namecom dns update acme.io --host www --type A --answer 5.6.7.8   # or pass the 
 namecom dns undo acme.io                                  # put back what that replaced
 namecom dns export acme.io --zone > acme.io.zone           # export as BIND zone file
 namecom dns list acme.io --host www                       # only the records at www
+namecom dns create acme.io --type A --host api --answer 1.2.3.4 --wait   # return once it is served
+namecom dns check acme.io                                 # do the nameservers serve every record?
 ```
+
+- `dns check` asks the domain's own nameservers, not a resolver's cache, and
+  warns when they are not name.com's. `--exit-status` exits 1 if a record is
+  missing or stale. See `namecom dns check --help`.
+- `--wait` (on `dns create` and `dns update`) gives up after `--wait-timeout`
+  (5m) with exit code 7. The change is made by then: don't run it again.
 
 **Keep DNS in a file and sync it** (re-runnable: a second run changes nothing):
 ```bash
@@ -466,7 +474,10 @@ price). Errors still go to stderr. `--dry-run` is the exception: with `-q`
 it still prints the whole preview.
 
 Tables drop their rightmost columns to fit a narrow terminal and say which
-they hid; `--wide` keeps them all.
+they hid; `--wide` keeps them all. A list longer than the terminal opens in a
+pager: `NAMECOM_PAGER`, else `PAGER`, else `less`. `--no-pager` or an empty
+`NAMECOM_PAGER` turns that off; pipes, `-q` and `--jq` never page. See
+`namecom help environment`.
 
 `--dry-run` prints the request a write would send, and sends nothing. In JSON
 mode — including the default when piped — that is a JSON document with
@@ -486,7 +497,7 @@ of them is a breaking change and is called out in the
 - **Lists are `{"data": [...]}`**, with `nextPage` and `total` added when the
   list is paged. `data` is `[]`, never `null`, when there is nothing in it,
   and a list the API counts says `"total": 0` then.
-  This covers every `list`, and `domain check`, `domain search`,
+  This covers every `list`, and `domain check`, `domain search`, `dns check`,
   `config list-profiles`, `commands` and `dns export` too (`dns import` and `dns sync`
   read both that and the bare array older versions exported), and
   `domain get` given several domains or `-`.
@@ -571,6 +582,8 @@ of them is a breaking change and is called out in the
   | `aborted` | A confirmation was declined or a prompt cancelled | 1 |
   | `network` | No HTTP response: a timeout, or a connection that failed | 1 |
   | `unavailable` | `domain check --exit-status` found a name that is not available, or `domain register` was given one; nothing failed | 1 |
+  | `not_served` | `dns check --exit-status` found records the nameservers do not serve as listed; nothing failed | 1 |
+  | `wait_incomplete` | `--wait` ended before every nameserver served a change that was made; `details` says what each still serves | 7 |
   | `api` | Any other failure: another API error, or a local one such as an unreadable file | 1 |
 
   `status` is the HTTP status, present only when the API answered. `message`
@@ -658,6 +671,7 @@ export NAMECOM_PROFILE=staging     # select a profile
 export NAMECOM_CONFIG=~/namecom-ci.yaml    # use this file instead of the default
 export NAMECOM_BASE_URL=http://127.0.0.1:8080  # a local stub; --base-url overrides it
 export NAMECOM_STATE_DIR=~/namecom-state   # where 'dns undo' keeps past DNS changes
+export NAMECOM_PAGER="less -S"             # pager for long lists, run as a shell command; empty for none
 export NAMECOM_NO_UPDATE_NOTIFIER=1        # never print the "new release" notice
 namecom domain list
 ```
@@ -753,6 +767,7 @@ Open a new shell afterwards. `namecom completion <shell> --help` has more.
 | `--profile` | | Use a named credential profile |
 | `--sandbox` | | Target the sandbox API (`api.dev.name.com`) |
 | `--base-url` | | Send requests to another API base URL, such as a local stub or a proxy (overrides `NAMECOM_BASE_URL`). Your credentials go wherever it points; a warning says so when it is not name.com |
+| `--no-pager` | | Print a long list straight to the terminal, not through a pager |
 | `--color` | `auto` | Colorize output: `auto`, `always`, `never` |
 | `--wide` | | Keep every table column, even when the table is wider than the terminal |
 | `--timeout` | `30s` | Total time budget for one API call, retries included |
@@ -768,12 +783,13 @@ Open a new shell afterwards. `namecom completion <shell> --help` has more.
 | Code | Meaning |
 |---|---|
 | `0` | Success |
-| `1` | API or other runtime error, a confirmation declined or a prompt cancelled (Ctrl-C), or a name that is not available — found by `domain check --exit-status`, or given to `domain register` |
+| `1` | API or other runtime error, a confirmation declined or a prompt cancelled (Ctrl-C), or a name that is not available — found by `domain check --exit-status`, or given to `domain register` — or a record that is not served, found by `dns check --exit-status` |
 | `2` | Usage error: an unknown command or flag, a wrong number of arguments, or an invalid value. Also a write with no terminal to confirm it and no `--yes` (`confirmation_required`), or one a profile limit refuses (`profile_limit`) |
 | `3` | Authentication: credentials missing (an unknown profile included, named by `--profile` or `config use`), failing or rejected, a config file that cannot be read or written, or access denied (HTTP 401, or a 403 that is not about the domain itself — an expired domain's 403 exits 1) |
 | `4` | Not found (HTTP 404) |
 | `5` | Rate limited (HTTP 429), after the CLI's own retries |
 | `6` | Write outcome unknown: a request that changes something got a 5xx, or timed out or lost its connection after it was sent, so it may or may not have been carried out — see [Idempotency keys](#idempotency-keys) |
+| `7` | The change was made, but `--wait` ended (`--wait-timeout` or Ctrl-C) before every nameserver served it. Don't repeat the command |
 
 With `--output json` or `yaml` — including the JSON default when piped — an
 error is written to stderr as one document, an `error` object whose `type`
