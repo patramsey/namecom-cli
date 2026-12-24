@@ -76,7 +76,10 @@ records unless --limit says otherwise, so one page is usually the whole zone.
 
 --type and --host filter the records on the page fetched; the API cannot
 filter them. They do not change how many pages are fetched. If there are
-more, the footer says so; --all filters the whole zone.`,
+more, the footer says so; --all filters the whole zone.
+
+In JSON the host of a record at the root of the domain is "", as the API
+gives it. Tables, TSV and --host say @.`,
 	Example: `  namecom dns list example.com
   namecom dns list example.com --type A
   namecom dns list example.com --type MX

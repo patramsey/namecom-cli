@@ -25,19 +25,45 @@ func usagef(format string, a ...any) error {
 	return NewUsageError(fmt.Errorf(format, a...))
 }
 
-// ValidDate checks that s is a valid YYYY-MM-DD date.
-func ValidDate(s, flagName string) error {
-	if _, err := time.Parse("2006-01-02", s); err != nil {
-		return usagef("--%s: %q is not a valid date — expected YYYY-MM-DD", flagName, s)
+// Future and Past are the direction DateArg counts days in.
+const (
+	Future = 1
+	Past   = -1
+)
+
+// DateArg reads a date flag's value: YYYY-MM-DD, or a number of days such as
+// 30d, counted from now in direction dir. An expiry is counted forward, so
+// --expiring-before 30d is the next 30 days; a creation date back, so
+// --created-after 30d is the last 30. -7d counts the other way, and is
+// accepted only for Future: a domain can have expired, but nothing was
+// created in the future. It returns the date as YYYY-MM-DD, in UTC as the
+// API's dates are.
+func DateArg(s, flagName string, dir int, now time.Time) (string, error) {
+	if num, ok := strings.CutSuffix(s, "d"); ok {
+		digits := num
+		if dir == Future {
+			digits = strings.TrimPrefix(num, "-")
+		}
+		// Five digits is more than two centuries, and cannot overflow a year.
+		if n, err := strconv.ParseUint(digits, 10, 16); err == nil && len(digits) <= 5 {
+			days := int(n) * dir
+			if digits != num {
+				days = -days
+			}
+			return now.UTC().AddDate(0, 0, days).Format("2006-01-02"), nil
+		}
 	}
-	return nil
+	if _, err := time.Parse("2006-01-02", s); err != nil {
+		return "", usagef("--%s: %q is not a valid date — expected YYYY-MM-DD, or a number of days such as 30d", flagName, s)
+	}
+	return s, nil
 }
 
 // ValidDateRange checks that the date passed as --fromFlag is not later than
 // the one passed as --toFlag. Both ends of a range are inclusive, so a range
 // that runs backwards can match nothing; it used to be sent anyway and
 // answered with an empty list (#313). Either may be empty for an open end.
-// Call it after ValidDate: YYYY-MM-DD dates order as strings.
+// Call it after DateArg: YYYY-MM-DD dates order as strings.
 func ValidDateRange(from, fromFlag, to, toFlag string) error {
 	if from != "" && to != "" && from > to {
 		return usagef("--%s %s is later than --%s %s — no date can match both", fromFlag, from, toFlag, to)
@@ -310,7 +336,33 @@ func ValidTTLAs(ttl int64, name string) error {
 // would change what that path means rather than name a domain — `transfer
 // eligibility 'a?x=1.com'` reached the server. Non-ASCII input must be valid
 // IDNA, since CanonicalDomain can only send it as punycode.
+//
+// A URL or a name with a trailing dot, as copied from a browser or a zone
+// file, is answered with the name in it.
 func ValidDomainName(domain string) error {
+	err := checkDomainName(domain)
+	if err == nil {
+		return nil
+	}
+	if name := domainInURL(domain); name != domain && checkDomainName(name) == nil {
+		return NewUsageErrorHint(err, "pass "+name)
+	}
+	return err
+}
+
+// domainInURL is the host in a URL, with or without its scheme, less a port
+// and a trailing dot.
+func domainInURL(s string) string {
+	if _, rest, ok := strings.Cut(s, "://"); ok {
+		s = rest
+	}
+	if i := strings.IndexAny(s, "/?#:"); i >= 0 {
+		s = s[:i]
+	}
+	return strings.TrimSuffix(s, ".")
+}
+
+func checkDomainName(domain string) error {
 	if strings.Contains(domain, " ") {
 		return usagef("domain name %q must not contain spaces", domain)
 	}

@@ -68,7 +68,7 @@ Recipes:
     namecom domain list --all --fields domainName,expireDate -o tsv
     namecom domain get example.com --fields locked,autorenewEnabled
 
-  Records, and their IDs:
+  Records, and their IDs. In JSON, host is "" at the root, where flags take @:
     namecom dns list example.com --all --fields id,type,host,answer -o tsv
     namecom dns list example.com --type TXT --host www -q
 

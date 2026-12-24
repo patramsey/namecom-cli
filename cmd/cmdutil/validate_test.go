@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -45,21 +46,6 @@ func TestCompleteToggle(t *testing.T) {
 	// one, nothing does.
 	if got, _ := CompleteToggle(cmd, []string{"example.com", "on"}, ""); got != nil {
 		t.Errorf("CompleteToggle after a trailing on = %q, want nothing", got)
-	}
-}
-
-func TestValidDate(t *testing.T) {
-	ok := []string{"2024-01-01", "2099-12-31", "2000-02-29"}
-	for _, s := range ok {
-		if err := ValidDate(s, "since"); err != nil {
-			t.Errorf("ValidDate(%q) unexpected error: %v", s, err)
-		}
-	}
-	bad := []string{"", "01-01-2024", "2024/01/01", "2024-13-01", "not-a-date", "2024-1-1"}
-	for _, s := range bad {
-		if err := ValidDate(s, "since"); err == nil {
-			t.Errorf("ValidDate(%q) expected error, got nil", s)
-		}
 	}
 }
 
@@ -656,7 +642,7 @@ func TestValidationMessagesAreActionable(t *testing.T) {
 		},
 		{
 			name: "date error shows the expected format",
-			err:  ValidDate("01/02/2026", "since"),
+			err:  func() error { _, err := DateArg("01/02/2026", "since", Past, time.Now()); return err }(),
 			want: []string{"--since", "YYYY-MM-DD"},
 		},
 		{

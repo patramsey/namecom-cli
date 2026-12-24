@@ -28,13 +28,14 @@ pages. The footer says when there are more, and --all fetches every match.
 Filters combine: every one given must match. --locked and --unlocked,
 --autorenew and --no-autorenew, and --privacy and --no-privacy are pairs; a
 pair's two halves cannot be given together. --premium lists registry premium
-names. The date filters take YYYY-MM-DD and include the date named.`,
+names. The date filters take YYYY-MM-DD, or a number of days such as 30d, and
+include the date named.`,
 	Example: `  namecom domain list                             # first page (250)
   namecom domain list --page 2                    # second page
   namecom domain list --all                       # all domains (good for scripting)
   namecom domain list --filter acme               # server-side wildcard search
   namecom domain list --tld io                    # filter by TLD
-  namecom domain list --expiring-before 2026-09-01
+  namecom domain list --expiring-before 30d
   namecom domain list --unlocked                  # domains without the transfer lock
   namecom domain list --no-autorenew --expiring-before 2026-12-31
   namecom domain list --created-after 2026-01-01
@@ -104,12 +105,12 @@ func init() {
 	listCmd.Flags().StringVar(&listFilter, "filter", "", "filter by domain name: * matches any characters (e.g. '*acme*'); the API also reads % as * and _ as any one character")
 	listCmd.Flags().StringVar(&listTLD, "tld", "", "filter by TLD (e.g. com, io)")
 	listCmd.Flags().StringVar(&listSort, "sort", "", "sort by a domain property: "+strings.Join(sortFields, ", ")+
-		" (passed to the API as is; it ignores keys it cannot sort by, such as renewalPrice and privacyEnabled)")
+		" (the API ignores any other key)")
 	listCmd.Flags().StringVar(&listSortDir, "sort-dir", "", "sort direction: asc (default) or desc")
-	listCmd.Flags().StringVar(&listExpiringAfter, "expiring-after", "", "show domains expiring on or after this date (YYYY-MM-DD)")
-	listCmd.Flags().StringVar(&listExpiringBefore, "expiring-before", "", "show domains expiring on or before this date (YYYY-MM-DD)")
-	listCmd.Flags().StringVar(&listCreatedAfter, "created-after", "", "show domains created on or after this date (YYYY-MM-DD)")
-	listCmd.Flags().StringVar(&listCreatedBefore, "created-before", "", "show domains created on or before this date (YYYY-MM-DD)")
+	listCmd.Flags().StringVar(&listExpiringAfter, "expiring-after", "", "show domains expiring on or after this date (YYYY-MM-DD, or 30d for 30 days from now)")
+	listCmd.Flags().StringVar(&listExpiringBefore, "expiring-before", "", "show domains expiring on or before this date (YYYY-MM-DD, or 30d for 30 days from now)")
+	listCmd.Flags().StringVar(&listCreatedAfter, "created-after", "", "show domains created on or after this date (YYYY-MM-DD, or 30d for 30 days ago)")
+	listCmd.Flags().StringVar(&listCreatedBefore, "created-before", "", "show domains created on or before this date (YYYY-MM-DD, or 30d for 30 days ago)")
 	for _, f := range boolFilters {
 		listCmd.Flags().Bool(f.on, false, f.usageOn)
 		if f.off != "" {
@@ -126,10 +127,25 @@ func init() {
 // renewalPrice and privacyEnabled are fields too, but the API ignores them
 // as sort keys and answers in its default order, so they are not offered
 // (#322). The API documents sort only as "which domain property to order
-// by", with no list, so the value is still sent as typed rather than checked
-// against these.
+// by", with no list, so another key is sent with a warning, not refused: an
+// allowlist here once blocked fields the server accepts.
 var sortFields = []string{"domainName", "createDate", "expireDate",
 	"autorenewEnabled", "locked"}
+
+// sortKey is --sort's value as the API spells it, and a warning for a key it
+// is not known to sort by. The API is case-sensitive, and ignores a key it
+// does not know: `--sort expiredate` came back in the default order.
+func sortKey(s string) (key, warning string) {
+	for _, f := range sortFields {
+		if strings.EqualFold(s, f) {
+			return f, ""
+		}
+	}
+	if s == "" {
+		return "", ""
+	}
+	return s, fmt.Sprintf("--sort %s is probably ignored, leaving the default order: the API sorts by %s", s, strings.Join(sortFields, ", "))
+}
 
 // isFiltered reports whether any server-side filter flag is set.
 func isFiltered(cmd *cobra.Command) bool {
@@ -168,14 +184,15 @@ func boolFilter(cmd *cobra.Command, on, off string) (*bool, error) {
 // returns the start and end the API is sent. The API treats a range's end
 // as exclusive (#150), so "on or before D" is sent as D+1. Either may be ""
 // for an open end.
-func dateFilter(after, afterFlag, before, beforeFlag string) (start, end string, err error) {
+func dateFilter(after, afterFlag, before, beforeFlag string, dir int) (start, end string, err error) {
+	now := time.Now()
 	if after != "" {
-		if err := cmdutil.ValidDate(after, afterFlag); err != nil {
+		if after, err = cmdutil.DateArg(after, afterFlag, dir, now); err != nil {
 			return "", "", err
 		}
 	}
 	if before != "" {
-		if err := cmdutil.ValidDate(before, beforeFlag); err != nil {
+		if before, err = cmdutil.DateArg(before, beforeFlag, dir, now); err != nil {
 			return "", "", err
 		}
 		d, _ := time.Parse("2006-01-02", before)
@@ -232,13 +249,17 @@ func runList(cmd *cobra.Command, _ []string) error {
 	if err := cmdutil.ValidSortDir(sortDir); err != nil {
 		return err
 	}
+	sort, sortWarning := sortKey(listSort)
+	if sortWarning != "" {
+		out.Warn(sortWarning)
+	}
 	// The API treats expireDateEnd as exclusive (#150), so "on or before D"
 	// has to be sent as D+1; createDateEnd is taken to be the same.
-	expireStart, expireEnd, err := dateFilter(listExpiringAfter, "expiring-after", listExpiringBefore, "expiring-before")
+	expireStart, expireEnd, err := dateFilter(listExpiringAfter, "expiring-after", listExpiringBefore, "expiring-before", cmdutil.Future)
 	if err != nil {
 		return err
 	}
-	createStart, createEnd, err := dateFilter(listCreatedAfter, "created-after", listCreatedBefore, "created-before")
+	createStart, createEnd, err := dateFilter(listCreatedAfter, "created-after", listCreatedBefore, "created-before", cmdutil.Past)
 	if err != nil {
 		return err
 	}
@@ -260,8 +281,8 @@ func runList(cmd *cobra.Command, _ []string) error {
 	// Build query params from flags (shared across all page requests).
 	buildParams := func(page int) *coreapigo.ListDomainsRequest {
 		p := &coreapigo.ListDomainsRequest{Page: &page, PerPage: paging.PerPage}
-		if listSort != "" {
-			p.Sort = &listSort
+		if sort != "" {
+			p.Sort = &sort
 		}
 		if sortDir != "" {
 			p.Dir = &sortDir
@@ -407,6 +428,7 @@ func runList(cmd *cobra.Command, _ []string) error {
 		}
 	}
 	foot := cmdutil.Page("domain", listPage, len(domains), paging.All, paging.PerPage, lastResult.From, lastResult.To, lastResult.TotalCount, next)
+	foot.Brief = "domainName,expireDate" // a domain is about 2 KB, mostly contacts
 	switch out.Format {
 	case output.FormatJSON:
 		out.ListFooter(foot) // for a table --fields prints

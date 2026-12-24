@@ -506,6 +506,9 @@ of them is a breaking change and is called out in the
   `"changed"` to it: `false` when there was nothing to do (`dns create
   --if-not-exists` for a record already there, an update to the values it
   has), `true` otherwise.
+- **A DNS record at the root of the domain has `"host": ""`** in `dns list`,
+  `dns export`, `dns create` and `dns update`, as the API gives it. Flags,
+  tables, TSV and the plans of `dns sync` and `dns undo` say `@`.
 - **Keys are camelCase** everywhere: `domainsTotal`, `dryRun`,
   `idempotencyKey`. Values that name a kind of thing, such as error types
   (`not_found`) or dry-run actions (`save_profile`), are snake_case.
