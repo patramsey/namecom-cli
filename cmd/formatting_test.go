@@ -54,11 +54,11 @@ func TestFormattingTopic(t *testing.T) {
 	}
 }
 
-// TestFormattingTopic_TSVListMatchesREADME pins #327: the README named the
+// TestFormattingTopic_TSVListMatchesDocs pins #327: the README named the
 // commands whose TSV uses the -o json keys, and left out url get, email get
 // and order get, which help formatting lists.
-func TestFormattingTopic_TSVListMatchesREADME(t *testing.T) {
-	readme, err := os.ReadFile("../README.md")
+func TestFormattingTopic_TSVListMatchesDocs(t *testing.T) {
+	readme, err := os.ReadFile("../docs/scripting.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,9 +77,9 @@ func TestFormattingTopic_TSVListMatchesREADME(t *testing.T) {
 		return out
 	}
 	help := commands("help formatting", strings.Join(strings.Fields(formattingCmd.Long), " "), "names; the rest")
-	doc := commands("README", strings.Join(strings.Fields(text), " "), "names; the rest")
+	doc := commands("docs/scripting.md", strings.Join(strings.Fields(text), " "), "names; the rest")
 	if !slices.Equal(doc, help) {
-		t.Errorf("README lists %q, help formatting %q", doc, help)
+		t.Errorf("docs/scripting.md lists %q, help formatting %q", doc, help)
 	}
 }
 

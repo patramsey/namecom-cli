@@ -20,7 +20,8 @@ func init() {
 	cmdutil.MarkConfirms(registerCmd, renewCmd, updateCmd, lockCmd, autorenewCmd, privacyCmd, setNSCmd, contactsSetCmd)
 	cmdutil.MarkCostsMoney(registerCmd, renewCmd, updateCmd, autorenewCmd)
 	cmdutil.SetResult(registerCmd, output.KeysOf(coreapigo.CreateDomainResponse{})...)
-	cmdutil.SetResult(renewCmd, output.KeysOf(coreapigo.RenewDomainResponse{})...)
+	// One domain prints the API's response; several, an item for each.
+	cmdutil.SetResult(renewCmd, append(output.KeysOf(coreapigo.RenewDomainResponse{}), output.KeysOf(output.ResultItem{})...)...)
 	// The domain as updated, or Unchanged's result when there was nothing to
 	// send.
 	cmdutil.SetResult(updateCmd, append(output.KeysOf(coreapigo.DomainResponsePayload{}), output.ResultKeys()...)...)

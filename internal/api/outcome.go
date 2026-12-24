@@ -40,7 +40,7 @@ func (e *OutcomeUnknownError) IdempotencyKey() string { return e.Key }
 // hint of the error it wraps, which said only half of this.
 //
 // Re-running with the key is safe only where the endpoint honours it, and
-// most ignore it (see the README's "Idempotency keys"), so the hint does not
+// most ignore it (see docs/scripting.md's "Idempotency keys"), so the hint does not
 // promise that the key alone prevents a duplicate.
 func (e *OutcomeUnknownError) UserHint() string {
 	if e.Key == "" {

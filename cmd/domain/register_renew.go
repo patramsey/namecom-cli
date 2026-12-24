@@ -39,11 +39,20 @@ applies no discount to this purchase fails the order, with nothing bought.`,
 }
 
 var renewCmd = &cobra.Command{
-	Use:   "renew <domain>",
-	Short: "Renew a domain registration",
+	Use:   "renew <domain> [<domain>...]",
+	Short: "Renew domain registrations",
+	Long: `Renew one domain, or several for the same term. - reads names from standard
+input, one per line.
+
+Several are all looked up and priced first, and confirmed once with their
+total, which --max-price caps. They are then renewed in order. If one fails
+the rest are not sent. Do not run the same command again then: it would renew,
+and charge for, the first ones twice. The error has the command for the rest.`,
 	Example: `  namecom domain renew example.com
-  namecom domain renew example.com --years 2`,
-	Args:              cmdutil.ExactArgs(1),
+  namecom domain renew example.com --years 2
+  namecom domain renew example.com example.net --max-price 40
+  namecom domain list --expiring-before 30d -q | namecom domain renew - --dry-run`,
+	Args:              cmdutil.MinimumNArgs(1),
 	RunE:              runRenew,
 	ValidArgsFunction: cmdutil.CompleteDomains,
 }
@@ -93,7 +102,7 @@ func init() {
 	renewCmd.Flags().IntVar(&renewYears, "years", 1, "number of years to renew")
 	renewCmd.Flags().Float64Var(&renewPrice, "price", 0, "renewal price in USD to send as purchasePrice instead of the quoted one "+
 		"(premium prices are filled in automatically); not a cap, see --max-price")
-	renewCmd.Flags().Float64Var(&renewMaxPrice, "max-price", 0, cmdutil.MaxPriceUsage)
+	renewCmd.Flags().Float64Var(&renewMaxPrice, "max-price", 0, cmdutil.MaxPriceUsage+"; with several domains, their total")
 	renewCmd.Flags().BoolVar(&renewAccept, "accept-premium", false, cmdutil.AcceptPremiumUsage)
 }
 
@@ -690,10 +699,6 @@ func registerForm(domainName, quote string) error {
 func runRenew(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
-	domainName, err := cmdutil.OwnedDomainArg(cmd, args, 0)
-	if err != nil {
-		return err
-	}
 
 	if cmd.Flags().Changed("years") {
 		if err := cmdutil.ValidYears(renewYears); err != nil {
@@ -706,6 +711,13 @@ func runRenew(cmd *cobra.Command, args []string) error {
 		}
 	}
 	if err := cmdutil.ValidMaxPrice(cmd, renewMaxPrice); err != nil {
+		return err
+	}
+	if len(args) > 1 || args[0] == cmdutil.StdinArg {
+		return runRenewMany(cmd, args)
+	}
+	domainName, err := cmdutil.OwnedDomainArg(cmd, args, 0)
+	if err != nil {
 		return err
 	}
 
@@ -838,6 +850,13 @@ func previewRenewal(out *output.Config, domain string, expiry *time.Time, years 
 	if expiry == nil || expiry.IsZero() {
 		return
 	}
+	warnRenewal(out, domain, *expiry, years, now)
+	out.Note(fmt.Sprintf("%s expires %s; renewing for %s runs it to %s",
+		domain, expiry.Format("2006-01-02"), output.Plural(years, "year"), expiry.AddDate(years, 0, 0).Format("2006-01-02")))
+}
+
+// warnRenewal is previewRenewal's warnings.
+func warnRenewal(out *output.Config, domain string, expiry time.Time, years int, now time.Time) {
 	next := expiry.AddDate(years, 0, 0)
 	if expiry.Before(now) {
 		out.Warn(fmt.Sprintf("%s expired on %s; once its renewal grace period has passed, a renewal is refused or needs a redemption fee",
@@ -847,8 +866,6 @@ func previewRenewal(out *output.Config, domain string, expiry *time.Time, years 
 		out.Warn(fmt.Sprintf("renewing %s for %s would run it to %s, more than %d years from today; the registry will refuse it",
 			domain, output.Plural(years, "year"), next.Format("2006-01-02"), maxTermYears))
 	}
-	out.Note(fmt.Sprintf("%s expires %s; renewing for %s runs it to %s",
-		domain, expiry.Format("2006-01-02"), output.Plural(years, "year"), next.Format("2006-01-02")))
 }
 
 // resolveClaims checks a domain for trademark claims and, when any exist,

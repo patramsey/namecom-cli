@@ -1092,6 +1092,10 @@ type ResultItem struct {
 	ID      int    `json:"id,omitempty"`
 	Changed bool   `json:"changed"`
 	Message string `json:"message"`
+	// Order, TotalPaid and ExpireDate are a purchase's.
+	Order      int      `json:"order,omitempty"`
+	TotalPaid  *float64 `json:"totalPaid,omitempty"`
+	ExpireDate string   `json:"expireDate,omitempty"`
 }
 
 // writeResults is the document Results prints for several targets: the
@@ -1116,6 +1120,9 @@ type writeResults struct {
 type Results struct {
 	c     *Config
 	items []ResultItem
+	// Purchases prints one item as a list of one, since a single purchase has
+	// a document of its own, and gives TSV the purchase's columns.
+	Purchases bool
 }
 
 // Results starts a report of a write over several targets.
@@ -1138,7 +1145,7 @@ func (r *Results) Print(summary string) {
 	if c.QuietMode || len(r.items) == 0 || c.Format == FormatTable {
 		return
 	}
-	if len(r.items) == 1 {
+	if len(r.items) == 1 && !r.Purchases {
 		c.result(r.items[0].Message, r.items[0].Changed)
 		return
 	}
@@ -1150,8 +1157,22 @@ func (r *Results) Print(summary string) {
 				id = strconv.Itoa(it.ID)
 			}
 			rows[i] = []string{it.Domain, id, strconv.FormatBool(it.Changed), it.Message}
+			if r.Purchases {
+				order, paid := "", ""
+				if it.Order != 0 {
+					order = strconv.Itoa(it.Order)
+				}
+				if it.TotalPaid != nil {
+					paid = strconv.FormatFloat(*it.TotalPaid, 'f', -1, 64)
+				}
+				rows[i] = append(rows[i], order, paid, it.ExpireDate)
+			}
 		}
-		c.writeTSV([]string{"domain", "id", "changed", "message"}, rows)
+		headers := []string{"domain", "id", "changed", "message"}
+		if r.Purchases {
+			headers = append(headers, "order", "totalPaid", "expireDate")
+		}
+		c.writeTSV(headers, rows)
 		return
 	}
 	// The items' keys, for --fields: omitempty leaves out an item's id.
@@ -1394,7 +1415,7 @@ type idempotencyKeyer interface {
 }
 
 // Error types: the "type" field of the structured error envelope, one per
-// kind of failure a script would branch on (#240). The README's JSON contract
+// kind of failure a script would branch on (#240). The JSON contract in docs/scripting.md
 // lists them; adding one is a contract change.
 const (
 	ErrorTypeNotFound             = "not_found"
@@ -2211,12 +2232,33 @@ func (c *Config) DryRunOne(req DryRunRequest, context string) error {
 // The document was a bare array. Every list is wrapped in {"data": …} now,
 // which is what the JSON contract promises (#240).
 func (c *Config) DryRunAll(reqs []DryRunRequest) error {
+	return c.dryRunPlan(reqs, nil)
+}
+
+// DryRunPurchases is DryRunAll for purchases, with what they charge together.
+// context follows the total on its line, as in DryRunOne.
+func (c *Config) DryRunPurchases(reqs []DryRunRequest, total *Quote, context string) error {
+	if err := c.dryRunPlan(reqs, total); err != nil || c.QuietMode || c.Format == FormatJSON || c.Format == FormatYAML {
+		return err
+	}
+	for _, r := range reqs {
+		fmt.Fprintln(c.EWriter, Sanitize(fmt.Sprintf("Would charge: %s for %s", r.Quote.Summary(), r.Path)))
+	}
+	line := "Would charge in total: " + total.Summary()
+	if context != "" {
+		line += " · " + context
+	}
+	fmt.Fprintln(c.EWriter, Sanitize(line))
+	return nil
+}
+
+func (c *Config) dryRunPlan(reqs []DryRunRequest, total *Quote) error {
 	all := make([]DryRunRequest, len(reqs))
 	for i, r := range reqs {
 		r.DryRun = true
 		all[i] = r
 	}
-	doc := dryRunPlan{DryRun: true, Data: all}
+	doc := dryRunPlan{DryRun: true, Quote: total, Data: all}
 	switch c.Format {
 	case FormatJSON:
 		return dryRunErr(c.JSON(doc))
@@ -2249,8 +2291,10 @@ func (c *Config) dryRunTSV(reqs []DryRunRequest) error {
 
 // dryRunPlan is DryRunAll's document.
 type dryRunPlan struct {
-	DryRun bool            `json:"dryRun"`
-	Data   []DryRunRequest `json:"data"`
+	DryRun bool `json:"dryRun"`
+	// Quote is what several purchases charge together. Each has its own too.
+	Quote *Quote          `json:"quote,omitempty"`
+	Data  []DryRunRequest `json:"data"`
 }
 
 func dryRunErr(err error) error {

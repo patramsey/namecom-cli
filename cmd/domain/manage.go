@@ -353,16 +353,22 @@ func runPrivacy(cmd *cobra.Command, args []string) error {
 // -- set-ns --
 
 var setNSCmd = &cobra.Command{
-	Use:   "set-ns <domain> --ns ns1.example.com,ns2.example.com",
-	Short: "Set nameservers for a domain",
-	Long: `Replace a domain's nameservers. DNS records hosted at name.com stop
-answering for the domain once it points at other nameservers.
+	Use:   "set-ns <domain> [<domain>...] --ns ns1.example.com,ns2.example.com",
+	Short: "Set nameservers for domains",
+	Long: `Replace a domain's nameservers, or give several domains the same ones. - reads
+names from standard input, one per line. Several are all read first, those
+already on the nameservers given are left alone, and the rest are confirmed
+once and changed in order; the first failure stops the rest.
+
+DNS records hosted at name.com stop answering for a domain once it points at
+other nameservers.
 
 --dry-run reads the domain: it names the nameservers being replaced, and
 says when the domain already has the ones given.`,
 	Example: `  namecom domain set-ns example.com --ns ns1.name.com,ns2.name.com
   namecom domain set-ns example.com --ns ns1.example.com,ns2.example.com  # custom nameservers
   namecom domain set-ns example.com --ns ns1.example.com --ns ns2.example.com  # the same
+  namecom domain set-ns example.com example.net --ns ns1.name.com,ns2.name.com
 
   # In a script, skip the confirmation:
   namecom domain set-ns example.com --ns ns1.name.com,ns2.name.com --yes`,
@@ -382,17 +388,23 @@ func init() {
 	_ = setNSCmd.Flags().SetAnnotation("ns", cmdutil.SuggestFlagFor, []string{"nameservers", "nameserver"})
 }
 
-// setNSArgs is ExactArgs(1), except that nameservers passed as arguments get
-// the command rewritten with --ns as the hint (#234).
+// setNSArgs is MinimumNArgs(1), except that without --ns, arguments that look
+// like nameservers get the command rewritten with --ns as the hint (#234).
+// Two names such as example.com example.net are domains, and are told that
+// --ns is missing: the hint would have pointed one at the other.
 func setNSArgs(cmd *cobra.Command, args []string) error {
 	if len(args) > 1 && len(setNSList) == 0 {
 		err := fmt.Errorf("too many arguments — set-ns takes the nameservers in --ns, not as arguments")
-		if ns := nsFromArgs(args[1:]); len(ns) > 0 {
+		ns := nsFromArgs(args[1:])
+		if !slices.Contains(args, "--ns") && !slices.ContainsFunc(ns, func(n string) bool { return strings.Count(n, ".") > 1 }) && len(ns) > 0 {
+			return nil // cobra reports the missing --ns
+		}
+		if len(ns) > 0 {
 			return cmdutil.NewUsageErrorHint(err, fmt.Sprintf("run '%s %s --ns %s'", cmd.CommandPath(), args[0], strings.Join(ns, ",")))
 		}
 		return cmdutil.NewUsageErrorHint(err, "usage: "+cmd.UseLine())
 	}
-	return cmdutil.ExactArgs(1)(cmd, args)
+	return cmdutil.MinimumNArgs(1)(cmd, args)
 }
 
 // nsFromArgs is the nameservers among arguments set-ns was given in place of
@@ -420,10 +432,6 @@ func nsFromArgs(extra []string) []string {
 func runSetNS(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
-	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
-	if err != nil {
-		return err
-	}
 	// A trailing dot and any case are accepted and dropped, as vanity-ns
 	// accepts them: `NS1.Example.org.` was refused here and taken there
 	// (#292). A nameserver listed twice is refused rather than sent; it is
@@ -439,6 +447,13 @@ func runSetNS(cmd *cobra.Command, args []string) error {
 			return cmdutil.NewUsageError(fmt.Errorf("nameserver %s is listed twice in --ns", ns[i]))
 		}
 		seen[ns[i]] = true
+	}
+	if len(args) > 1 || args[0] == cmdutil.StdinArg {
+		return runSetNSMany(cmd, args, ns)
+	}
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
+	if err != nil {
+		return err
 	}
 	// A dry run reads the domain: one not in the account fails not_found, as
 	// the change would, rather than previewing it; and the preview can name
@@ -506,6 +521,89 @@ func sameNameservers(a, b []string) bool {
 
 // setNSPrompt asks before replacing a domain's nameservers, naming the ones
 // being sent: a typo here takes the whole domain offline.
+// runSetNSMany gives several domains the same nameservers, in the order and
+// with the output of the toggles: see runToggle. Reading them all first also
+// means that a name that is not a domain in the account — a nameserver left
+// outside --ns, say — fails before any domain is changed.
+func runSetNSMany(cmd *cobra.Command, args, ns []string) error {
+	out := cmdutil.Out(cmd)
+	client := cmdutil.APIClient(cmd)
+	domains, err := cmdutil.OwnedDomainArgs(cmd, args)
+	if err != nil {
+		return err
+	}
+	if len(domains) > 1 {
+		if err := refuseSharedKey(cmd); err != nil {
+			return err
+		}
+	}
+	currents, err := cmdutil.FetchEach(cmd.Context(), domains,
+		func(ctx context.Context, d string) (*coreapigo.DomainResponsePayload, error) {
+			return toggleCurrent(ctx, cmd, d)
+		})
+	if err != nil {
+		return err
+	}
+	list := strings.Join(ns, ", ")
+	res := out.Results()
+	var pending, lines []string
+	var writes []cmdutil.Write[coreapigo.DomainsSetNameserversBody]
+	for i, d := range domains {
+		var now []string
+		if currents[i] != nil {
+			now = normalNameservers(currents[i].Nameservers)
+		}
+		if sameNameservers(now, ns) {
+			res.Add(output.ResultItem{Domain: d, Message: fmt.Sprintf("%s already uses %s; nothing to change", d, list)})
+			continue
+		}
+		line := d
+		if len(now) > 0 {
+			line += " uses " + strings.Join(now, ", ") + " now"
+		}
+		pending, lines = append(pending, d), append(lines, line)
+		writes = append(writes, cmdutil.Write[coreapigo.DomainsSetNameserversBody]{
+			Method: "POST",
+			Path:   fmt.Sprintf("/core/v1/domains/%s:setNameservers", d),
+			Body:   coreapigo.DomainsSetNameserversBody{DomainName: d, Nameservers: ns},
+			Spin:   "Updating nameservers for " + d + "…",
+		})
+	}
+	if len(pending) == 0 {
+		res.Print(fmt.Sprintf("All %s already use %s; nothing to change", output.Plural(len(domains), "domain"), list))
+		return nil
+	}
+	prompt := setNSPrompt(writes[0].Body)
+	if len(pending) > 1 {
+		prompt = fmt.Sprintf("Set nameservers for these %d domains to %s? They stop resolving if these are wrong.\n  %s",
+			len(pending), list, strings.Join(lines, "\n  "))
+	}
+	if cmdutil.IsDryRun(cmd) {
+		for _, l := range lines {
+			out.Note(l)
+		}
+	}
+	done, err := cmdutil.RunWrites(cmd, prompt, writes, func(ctx context.Context, body coreapigo.DomainsSetNameserversBody) error {
+		_, err := client.SDK().Domains.SetNameservers(ctx, &body)
+		return err
+	})
+	if cmdutil.IsDryRun(cmd) {
+		return err
+	}
+	for _, d := range pending[:done] {
+		res.Add(output.ResultItem{Domain: d, Changed: true, Message: fmt.Sprintf("Set nameservers for %s: %s", d, list)})
+	}
+	res.Print(fmt.Sprintf("Set nameservers for %s: %s", output.Plural(done, "domain"), list))
+	if err != nil {
+		if done > 0 {
+			err = fmt.Errorf("setting nameservers for %s: %w — stopped after changing %d of %d domains", pending[done], err, done, len(writes))
+		}
+		return err
+	}
+	out.Hint("DNS propagation typically takes a few minutes to a few hours")
+	return nil
+}
+
 func setNSPrompt(body coreapigo.DomainsSetNameserversBody) string {
 	return fmt.Sprintf("Set nameservers for %s to %s? The domain stops resolving if these are wrong.",
 		body.DomainName, strings.Join(body.Nameservers, ", "))

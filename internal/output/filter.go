@@ -448,7 +448,9 @@ func KeysOf(v any) []string { return jsonKeys(reflect.TypeOf(v)) }
 // success, changed and message, and for several targets each item's domain
 // and id.
 func ResultKeys() []string {
-	return withKnown(jsonKeys(reflect.TypeFor[ResultItem]()), jsonKeys(reflect.TypeFor[writeResult]()), map[string]bool{})
+	keys := withKnown(jsonKeys(reflect.TypeFor[ResultItem]()), jsonKeys(reflect.TypeFor[writeResult]()), map[string]bool{})
+	// Only a purchase has these, and it names them itself (SetResult).
+	return slices.DeleteFunc(keys, func(k string) bool { return k == "order" || k == "totalPaid" || k == "expireDate" })
 }
 
 // jsonKeys returns the keys encoding/json writes for a struct of type t, or a

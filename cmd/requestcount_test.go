@@ -492,6 +492,18 @@ func TestRequestCounts(t *testing.T) {
 				"POST /core/v1/domains/example.com:renew",
 			},
 		},
+		"domain renew, two --yes": {
+			args: []string{"domain", "renew", "example.com", "example.net", "--yes"},
+			why:  "each is read as well as priced, since pricing answers for a domain not in the account, and the first must not be charged when the second is not there",
+			want: []string{
+				together(
+					"GET /core/v1/domains/example.com", "GET /core/v1/domains/example.net",
+					"GET /core/v1/domains/example.com:getPricing?years=1", "GET /core/v1/domains/example.net:getPricing?years=1",
+				),
+				"POST /core/v1/domains/example.com:renew",
+				"POST /core/v1/domains/example.net:renew",
+			},
+		},
 		"domain renew --dry-run": {
 			args: []string{"domain", "renew", "example.com", "--dry-run"},
 			why:  "the GET fails a dry run for a domain not in the account, as the renewal would (#292)",
@@ -632,6 +644,15 @@ func TestRequestCounts(t *testing.T) {
 			args: []string{"domain", "set-ns", "example.com", "--ns", "ns1.name.com,ns2.name.com", "--yes"},
 			want: []string{
 				"POST /core/v1/domains/example.com:setNameservers",
+			},
+		},
+		"domain set-ns, two": {
+			args: []string{"domain", "set-ns", "example.com", "example.net", "--ns", "ns1.name.com,ns2.name.com", "--yes"},
+			why:  "both are read first, so a name that is not there fails before any change",
+			want: []string{
+				together("GET /core/v1/domains/example.com", "GET /core/v1/domains/example.net"),
+				"POST /core/v1/domains/example.com:setNameservers",
+				"POST /core/v1/domains/example.net:setNameservers",
 			},
 		},
 		"domain set-ns --dry-run": {

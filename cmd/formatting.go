@@ -14,8 +14,9 @@ Formats (-o, --output):
 
   table   The default in a terminal. Without one (a pipe or a file) the
           table has no borders: columns aligned with spaces.
-  json    The default when output is not a terminal. The README's "JSON
-          contract" describes the documents: a list is {"data": [...]}.
+  json    The default when output is not a terminal. The "JSON contract"
+          in docs/scripting.md describes the documents: a list is
+          {"data": [...]}.
   yaml    The same keys as json.
   tsv     Tab-separated values for scripts. No colour, a date without
           "(in 3 months)", and an empty cell where a table shows "—".

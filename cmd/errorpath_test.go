@@ -263,13 +263,13 @@ func TestErrorOutput_ArgCountHonoursOutputFlag(t *testing.T) {
 	}
 }
 
-// TestREADME_ErrorExample pins #314: the README's error envelope showed
+// TestDocs_ErrorExample pins #314: the README's error envelope showed
 // "Not Found" and "check the name or ID for typos", the wording 0.5.2 (#291)
 // replaced. The example is what `domain get example.com -o json` prints for
 // a domain not in the account.
-func TestREADME_ErrorExample(t *testing.T) {
+func TestDocs_ErrorExample(t *testing.T) {
 	withConfig(t, loneProfile)
-	readme, err := os.ReadFile("../README.md")
+	readme, err := os.ReadFile("../docs/scripting.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,13 +277,13 @@ func TestREADME_ErrorExample(t *testing.T) {
 	readme = bytes.ReplaceAll(readme, []byte("\r\n"), []byte("\n"))
 	_, after, ok := strings.Cut(string(readme), "- **Errors** are one document on stderr:")
 	if !ok {
-		t.Fatal("the README's Errors section moved")
+		t.Fatal("docs/scripting.md's Errors section moved")
 	}
 	_, after, _ = strings.Cut(after, "```json\n")
 	block, _, _ := strings.Cut(after, "```")
 	var want map[string]any
 	if err := json.Unmarshal([]byte(block), &want); err != nil {
-		t.Fatalf("README example is not JSON: %v\n%s", err, block)
+		t.Fatalf("docs example is not JSON: %v\n%s", err, block)
 	}
 
 	resetFlags(t, []string{"domain", "get"})
@@ -298,7 +298,7 @@ func TestREADME_ErrorExample(t *testing.T) {
 	}
 	// Only the error object: the stub's --base-url adds a warning.
 	if g, w := fmt.Sprint(got["error"]), fmt.Sprint(want["error"]); g != w {
-		t.Errorf("README example is not what the CLI prints:\n got: %s\nwant: %s", g, w)
+		t.Errorf("docs example is not what the CLI prints:\n got: %s\nwant: %s", g, w)
 	}
 }
 

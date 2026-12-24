@@ -396,13 +396,13 @@ func TestRootHelp_ListsExitCodes(t *testing.T) {
 	}
 }
 
-// TestRootHelp_ExitCodesMatchREADME pins #314: the README's error-type table
+// TestRootHelp_ExitCodesMatchDocs pins #314: the README's error-type table
 // put confirmation_required under exit 2, and `namecom --help` said only
 // "usage error", so a script author reading --help did not expect a write
 // to exit 2. Every type the README lists under a code is named, with spaces
 // for underscores, in that code's entry of root help.
-func TestRootHelp_ExitCodesMatchREADME(t *testing.T) {
-	readme, err := os.ReadFile("../README.md")
+func TestRootHelp_ExitCodesMatchDocs(t *testing.T) {
+	readme, err := os.ReadFile("../docs/scripting.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -412,7 +412,7 @@ func TestRootHelp_ExitCodesMatchREADME(t *testing.T) {
 	row := regexp.MustCompile("(?m)^\\s*\\| `([a-z_]+)` \\|.*\\| ([0-9]) \\|$")
 	rows := row.FindAllStringSubmatch(string(readme), -1)
 	if len(rows) < 5 {
-		t.Fatalf("found %d error-type rows in the README; the table moved or changed shape", len(rows))
+		t.Fatalf("found %d error-type rows in docs/scripting.md; the table moved or changed shape", len(rows))
 	}
 	// Each code's entry in root help: "  2  …" and its indented continuation.
 	entries := map[string]string{}
@@ -432,7 +432,7 @@ func TestRootHelp_ExitCodesMatchREADME(t *testing.T) {
 			continue
 		}
 		if want := strings.ReplaceAll(typ, "_", " "); !strings.Contains(entries[code], want) {
-			t.Errorf("root help's exit %s entry %q does not mention %q, which the README lists under %s", code, entries[code], want, code)
+			t.Errorf("root help's exit %s entry %q does not mention %q, which docs/scripting.md lists under %s", code, entries[code], want, code)
 		}
 	}
 }
