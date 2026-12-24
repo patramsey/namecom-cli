@@ -74,6 +74,9 @@ Quick start:
   namecom dns list example.com    # manage DNS records
   namecom domain register foo.com # register a new domain
 
+In a script or as an AI agent, read this first:
+  namecom help agents
+
 Exit codes:
   0  success
   1  API or other runtime error, a prompt declined or cancelled, or a name
@@ -854,6 +857,10 @@ func isAuthStatus(cmd *cobra.Command) bool {
 // skipClientInit returns true for commands that don't need API credentials.
 func skipClientInit(cmd *cobra.Command) bool {
 	if cmd.Annotations[cmdutil.LocalAnnotation] != "" {
+		return true
+	}
+	// A group run bare prints its help: `namecom dns` said "Not logged in".
+	if cmd.HasSubCommands() {
 		return true
 	}
 	for c := cmd; c != nil; c = c.Parent() {

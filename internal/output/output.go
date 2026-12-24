@@ -2403,6 +2403,9 @@ type ListPage struct {
 	// Narrow names the flags that would narrow the list, offered after Next
 	// ("--since or --domain"). Only flags not already given belong here.
 	Narrow string
+	// Brief is a --fields value for a list whose items are large. A JSON or
+	// YAML list cut short without --fields or --jq suggests it.
+	Brief string
 }
 
 // parts is the footer's parts: "Showing 1–2 of 6,522 domains" when the page
@@ -2451,7 +2454,11 @@ func (p ListPage) parts() []string {
 // asked for, and stderr stays empty for a script walking the pages.
 func (c *Config) ListFooter(p ListPage) {
 	if format := c.askedFormat(); (format == FormatJSON || format == FormatYAML) && c.DefaultPage && p.Next > 0 && !c.QuietMode {
-		c.Warn(strings.Join(p.parts(), " · "))
+		parts := p.parts()
+		if p.Brief != "" && c.filter == nil {
+			parts = append(parts, "--fields "+p.Brief+" for less output")
+		}
+		c.Warn(strings.Join(parts, " · "))
 		return
 	}
 	if f := c.filter; f != nil {

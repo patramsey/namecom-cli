@@ -94,10 +94,10 @@ func FuzzValidators(f *testing.F) {
 			t.Fatalf("ValidNameserver accepted %q, which ValidDomainName refuses", s)
 		}
 
-		if err := ValidDate(s, "x"); err != nil {
-			checkUsage(t, "ValidDate", err)
-		} else if d, _ := time.Parse("2006-01-02", s); d.Format("2006-01-02") != s {
-			t.Fatalf("ValidDate accepted non-canonical %q", s)
+		if date, err := DateArg(s, "x", Future, time.Unix(0, 0)); err != nil {
+			checkUsage(t, "DateArg", err)
+		} else if d, _ := time.Parse("2006-01-02", date); d.Format("2006-01-02") != date {
+			t.Fatalf("DateArg(%q) = non-canonical %q", s, date)
 		}
 
 		if on, err := OnOffArg(s); err != nil {

@@ -9,6 +9,32 @@ Releases before `0.2.0` predate this file. Their notes are on the
 
 ## [Unreleased]
 
+Output a script might notice:
+
+- `domain list --sort` with a key the API is not known to sort by warns on
+  stderr. It is still sent.
+- A command group without a subcommand, such as `namecom dns`, prints its
+  help and exits 0 without credentials. It was an `auth` error, exit 3.
+
+### Added
+- The date filters of `domain list` and `order list` take a number of days:
+  `--expiring-before 30d` is the next 30, `--created-after 30d` and
+  `--since 30d` the last 30.
+
+### Fixed
+- `domain list --sort expiredate` sorts by `expireDate`. The API ignores a
+  key in the wrong case, and the list came back in its default order.
+- A pasted `https://example.com/` or `example.com.` is still refused, now
+  with the name to pass.
+
+### Changed
+- The warning that a JSON `domain list` has more pages suggests `--fields`,
+  since a full page is around 500 KB.
+- `namecom --help` points scripts and AI agents to `namecom help agents`
+  near the top.
+- The README and `dns list --help` say that the host of a record at the
+  root of the domain is `""` in JSON, where flags and tables use `@`.
+
 ## [0.8.1] - 2026-12-23
 
 Fixes commands acting on a whole domain when given a name under it, such as

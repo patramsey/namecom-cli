@@ -139,8 +139,8 @@ func refundArgs(cmd *cobra.Command, args []string) error {
 func init() {
 	cmdutil.AddPageFlags(listCmd, &listAll, &listPage, &listLimit, "orders")
 	listCmd.Flags().StringVar(&listDomain, "domain", "", "filter by domain name (supports * wildcard)")
-	listCmd.Flags().StringVar(&listSince, "since", "", "filter orders created on or after this date (YYYY-MM-DD); name.com's order clock runs hours behind UTC")
-	listCmd.Flags().StringVar(&listUntil, "until", "", "filter orders created on or before this date (YYYY-MM-DD); name.com's order clock runs hours behind UTC")
+	listCmd.Flags().StringVar(&listSince, "since", "", "filter orders created on or after this date (YYYY-MM-DD, or 30d for 30 days ago); name.com's order clock runs hours behind UTC")
+	listCmd.Flags().StringVar(&listUntil, "until", "", "filter orders created on or before this date (YYYY-MM-DD, or 30d for 30 days ago); name.com's order clock runs hours behind UTC")
 	listCmd.Flags().StringVar(&listStatus, "status", "", "filter by status: "+strings.Join(cmdutil.OrderStatuses, ", "))
 	cmdutil.CompleteFlagValues(listCmd, "status", cmdutil.OrderStatuses)
 	listCmd.Flags().StringVar(&listType, "type", "", "only orders holding an item of this type, such as "+strings.Join(orderItemTypes, ", "))
@@ -164,23 +164,26 @@ func runList(cmd *cobra.Command, _ []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
 
+	now := time.Now()
+	var since, last string
+	var err error
 	if listSince != "" {
-		if err := cmdutil.ValidDate(listSince, "since"); err != nil {
+		if since, err = cmdutil.DateArg(listSince, "since", cmdutil.Past, now); err != nil {
 			return err
 		}
 	}
 	// The API treats createDateEnd as exclusive — midnight at the start of the
 	// date — so --until, documented as "on or before", sends the next day.
-	// ValidDate accepts only YYYY-MM-DD, so there is no time of day to keep.
+	// DateArg returns only YYYY-MM-DD, so there is no time of day to keep.
 	var until string
 	if listUntil != "" {
-		if err := cmdutil.ValidDate(listUntil, "until"); err != nil {
+		if last, err = cmdutil.DateArg(listUntil, "until", cmdutil.Past, now); err != nil {
 			return err
 		}
-		d, _ := time.Parse("2006-01-02", listUntil)
+		d, _ := time.Parse("2006-01-02", last)
 		until = d.AddDate(0, 0, 1).Format("2006-01-02")
 	}
-	if err := cmdutil.ValidDateRange(listSince, "since", listUntil, "until"); err != nil {
+	if err := cmdutil.ValidDateRange(since, "since", last, "until"); err != nil {
 		return err
 	}
 
@@ -218,8 +221,8 @@ func runList(cmd *cobra.Command, _ []string) error {
 		if listDomain != "" {
 			req.DomainName = &listDomain
 		}
-		if listSince != "" {
-			req.CreateDateStart = &listSince
+		if since != "" {
+			req.CreateDateStart = &since
 		}
 		if until != "" {
 			req.CreateDateEnd = &until
