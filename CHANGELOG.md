@@ -9,6 +9,12 @@ Releases before `0.2.0` predate this file. Their notes are on the
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-23
+
+Renews and sets nameservers for several domains at once, picks URL forwards
+by host, and takes dates such as `30d`. Commands that worked before work the
+same way.
+
 Output a script might notice:
 
 - `domain list --sort` with a key the API is not known to sort by warns on
@@ -3239,7 +3245,8 @@ and no command changes what it sends to the API.
   [#9](https://github.com/patramsey/namecom-cli/pull/9) and
   [#10](https://github.com/patramsey/namecom-cli/pull/10) for the commits.
 
-[Unreleased]: https://github.com/patramsey/namecom-cli/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/patramsey/namecom-cli/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/patramsey/namecom-cli/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/patramsey/namecom-cli/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/patramsey/namecom-cli/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/patramsey/namecom-cli/compare/v0.7.0...v0.7.1
