@@ -15,8 +15,18 @@ Output a script might notice:
   stderr. It is still sent.
 - A command group without a subcommand, such as `namecom dns`, prints its
   help and exits 0 without credentials. It was an `auth` error, exit 3.
+- `domain renew` and `domain set-ns` with a second domain act on both, and
+  `url update` and `url delete` with `--host` and no ID act on the forwarding
+  there. They were usage errors.
 
 ### Added
+- `domain renew` takes several domains, or `-` for a list on stdin. All are
+  read and priced before anything is charged, and `--max-price` caps their
+  total. If one fails the rest are not sent, and the error has the command
+  that renews what is left and nothing twice.
+- `domain set-ns` takes several domains, or `-`, and skips those already on
+  the nameservers given.
+- `url update` and `url delete` take `--host` in place of an ID.
 - The date filters of `domain list` and `order list` take a number of days:
   `--expiring-before 30d` is the next 30, `--created-after 30d` and
   `--since 30d` the last 30.
@@ -32,8 +42,10 @@ Output a script might notice:
   since a full page is around 500 KB.
 - `namecom --help` points scripts and AI agents to `namecom help agents`
   near the top.
-- The README and `dns list --help` say that the host of a record at the
-  root of the domain is `""` in JSON, where flags and tables use `@`.
+- The README is a quarter of its length. Its reference sections are now
+  `docs/scripting.md` and `docs/configuration.md`.
+- The docs and `dns list --help` say that the host of a record at the root
+  of the domain is `""` in JSON, where flags and tables use `@`.
 
 ## [0.8.1] - 2026-12-23
 

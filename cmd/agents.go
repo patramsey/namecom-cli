@@ -90,6 +90,11 @@ Recipes:
     namecom domain register new.com --max-price 20 --dry-run --jq .quote.total
     namecom domain register new.com --max-price 20 --yes
 
+  Renew several, quoted first. --max-price caps the total. After a failure run
+  the command in error.hint, not the same one, which would pay twice:
+    namecom domain renew a.com b.com --max-price 40 --dry-run --jq .quote.total
+    namecom domain renew a.com b.com --max-price 40 --yes
+
 More:
 
   'namecom commands' lists every command as data: arguments, flags, and

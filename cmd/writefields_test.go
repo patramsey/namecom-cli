@@ -41,6 +41,8 @@ func writeInvocations(t *testing.T) map[string]struct {
 	return map[string]inv{
 		"domain register":                   {args: []string{"domain", "register", "new.com", "--years", "1"}},
 		"domain renew":                      {args: []string{"domain", "renew", "example.com"}},
+		"domain renew, two":                 {args: []string{"domain", "renew", "example.com", "example.net"}},
+		"domain set-ns, two":                {args: []string{"domain", "set-ns", "example.com", "example.net", "--ns", "ns1.name.com,ns2.name.com"}},
 		"domain update":                     {args: []string{"domain", "update", "example.com", "--privacy=false"}},
 		"domain lock":                       {args: []string{"domain", "lock", "off", "example.com"}},
 		"domain lock, two":                  {args: []string{"domain", "lock", "off", "example.com", "example.net"}},

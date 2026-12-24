@@ -2,6 +2,7 @@ package cmdutil
 
 import (
 	"context"
+	"math"
 
 	"github.com/patramsey/namecom-cli/internal/api"
 	"github.com/patramsey/namecom-cli/internal/output"
@@ -150,6 +151,9 @@ func RunWrite[B any](cmd *cobra.Command, w Write[B], send func(ctx context.Conte
 //
 // done is how many writes were sent successfully, so the caller can report
 // writes[:done] as made; on a failure, writes[done] is the one that failed.
+// Purchases, each write with a Quote, are previewed and confirmed with their
+// total and the Balance of the first.
+//
 // A dry run or a decline returns 0, with ErrAborted for the decline. A single
 // write is handed to RunWrite with prompt as its Prompt.
 func RunWrites[B any](cmd *cobra.Command, prompt string, writes []Write[B], send func(ctx context.Context, body B) error) (done int, err error) {
@@ -167,6 +171,7 @@ func RunWrites[B any](cmd *cobra.Command, prompt string, writes []Write[B], send
 
 	out := Out(cmd)
 
+	total := totalQuote(writes)
 	for _, w := range writes {
 		if err := checkWriteLimits(cmd, w.Method, w.Path, w.Price); err != nil {
 			return 0, err
@@ -176,13 +181,21 @@ func RunWrites[B any](cmd *cobra.Command, prompt string, writes []Write[B], send
 	if IsDryRun(cmd) {
 		reqs := make([]output.DryRunRequest, len(writes))
 		for i, w := range writes {
-			reqs[i] = output.DryRunRequest{Method: w.Method, Path: w.Path, Body: previewOf(w)}
+			reqs[i] = output.DryRunRequest{Method: w.Method, Path: w.Path, Body: previewOf(w), Quote: w.Quote}
 		}
-		return 0, out.DryRunAll(reqs)
+		if total == nil {
+			return 0, out.DryRunAll(reqs)
+		}
+		total.Balance = writes[0].Balance.Wait()
+		return 0, out.DryRunPurchases(reqs, total, withBalance(cmd, AccountContext(cmd), &total.Total, total.Balance))
 	}
 
 	if prompt != "" {
-		if err := ConfirmWrite(cmd, prompt); err != nil {
+		detail := PromptContext(cmd)
+		if total != nil {
+			detail = PurchaseContext(cmd, &total.Total, writes[0].Balance.Wait())
+		}
+		if err := confirmDetail(cmd, prompt, detail); err != nil {
 			return 0, err
 		}
 	}
@@ -199,6 +212,26 @@ func RunWrites[B any](cmd *cobra.Command, prompt string, writes []Write[B], send
 		}
 	}
 	return len(writes), nil
+}
+
+// totalQuote is what writes charge together, or nil unless every one of them
+// has a quote.
+func totalQuote[B any](writes []Write[B]) *output.Quote {
+	var total *output.Quote
+	for _, w := range writes {
+		if w.Quote == nil {
+			return nil
+		}
+		if total == nil {
+			total = &output.Quote{Currency: w.Quote.Currency}
+		}
+		total.Total += w.Quote.Total
+	}
+	if total != nil {
+		total.Total = math.Round(total.Total*100) / 100
+		total.Note = output.Plural(len(writes), "purchase")
+	}
+	return total
 }
 
 // ConfirmWrite is RunWrite's confirmation step on its own, shared by RunWrite

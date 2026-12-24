@@ -130,7 +130,7 @@ sets `NAMECOM_STATE_DIR` for the packages that write DNS records.
 
 ## JSON output
 
-The README's [JSON contract](README.md#json-contract) is a promise to
+The [JSON contract](docs/scripting.md#json-contract) is a promise to
 scripts, and `TestJSONContract` in `cmd/jsoncontract_test.go` walks a
 representative command of each shape against a stub to hold it. When you add
 or change a command's JSON:
@@ -149,7 +149,7 @@ or change a command's JSON:
   `warnings` array, so stderr stays one document.
 - A new kind of failure a script would branch on gets a type in `errorInfo`
   (`cmd/root.go`), next to its exit code in `exitCode`, and a row in the
-  README's table. Adding a type is a contract change; so is renaming a key.
+  table there. Adding a type is a contract change; so is renaming a key.
 - Encode through `out.JSON`, not `encoding/json` directly: it turns HTML
   escaping off, including for SDK types that marshal themselves.
 - `--fields` and `--jq` need nothing from a command: it runs in JSON mode

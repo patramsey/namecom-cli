@@ -42,6 +42,9 @@ var (
 	// deleteIfExists is --if-exists.
 	deleteIfExists bool
 
+	// deleteHost and updateHost are --host, which stands in for the ID.
+	deleteHost, updateHost string
+
 	listAll bool
 )
 
@@ -110,30 +113,35 @@ forwards elsewhere fails naming its ID.`,
 }
 
 var updateCmd = &cobra.Command{
-	Use:   "update <domain> <id>",
+	Use:   "update <domain> [<id>]",
 	Short: "Update a URL forwarding entry",
 	Long: `Change a forwarding entry's destination, type, title or meta tags. Only the flags
-passed change; the rest are kept. The host is never changed: to move a
-forwarding entry to another host, delete it and create a new one.`,
-	Example: `  namecom url update example.com 12345 --to https://other-site.com
+passed change; the rest are kept.
+
+Name the entry by ID, or by --host (@ for the apex). The host is never
+changed: to move an entry to another host, delete it and create a new one.`,
+	Example: `  namecom url update example.com --host www --to https://other-site.com
+  namecom url update example.com 12345 --to https://other-site.com
   namecom url update example.com 12345 --type 302`,
-	Args:              cmdutil.ExactArgs(2),
+	Args:              updateArgs,
 	RunE:              runUpdate,
 	ValidArgsFunction: cmdutil.CompleteDomains,
 }
 
 var deleteCmd = &cobra.Command{
-	Use:     "delete <domain> <id> [<id>...]",
+	Use:     "delete <domain> [<id>...]",
 	Aliases: []string{"rm"},
 	Short:   "Delete URL forwarding entries",
-	Long: `Delete URL forwarding entries by ID, which 'url list' shows. Several IDs are
-confirmed once and deleted in order; the first failure stops the rest.`,
-	Example: `  namecom url delete example.com 12345
+	Long: `Delete URL forwarding entries by ID, which 'url list' shows, or the one on a
+host with --host (@ for the apex). Several IDs are confirmed once and deleted
+in order; the first failure stops the rest.`,
+	Example: `  namecom url delete example.com --host www
+  namecom url delete example.com 12345
   namecom url delete example.com 12345 12346
 
   # Skip forwardings already gone, so a retry does not fail:
   namecom url delete example.com 12345 --yes --if-exists`,
-	Args:              cmdutil.MinimumNArgs(2),
+	Args:              deleteArgs,
 	RunE:              runDelete,
 	ValidArgsFunction: cmdutil.CompleteDomains,
 }
@@ -147,7 +155,9 @@ func init() {
 	createCmd.Flags().StringVar(&createTitle, "title", "", "page title (masked only)")
 	createCmd.Flags().StringVar(&createMeta, "meta", "", "meta tags (masked only)")
 	createCmd.Flags().BoolVar(&createIfNotExists, "if-not-exists", false, "succeed without creating when the host already forwards to --to with this type, printing its ID")
-	deleteCmd.Flags().BoolVar(&deleteIfExists, "if-exists", false, "skip IDs whose forwarding does not exist instead of failing")
+	deleteCmd.Flags().BoolVar(&deleteIfExists, "if-exists", false, "skip a forwarding that does not exist instead of failing")
+	deleteCmd.Flags().StringVar(&deleteHost, "host", "", "delete the forwarding on this host, in place of its ID (@ for the apex)")
+	updateCmd.Flags().StringVar(&updateHost, "host", "", "update the forwarding on this host, in place of its ID (@ for the apex)")
 
 	updateCmd.Flags().StringVar(&updateForwardsTo, "to", "", "new destination URL")
 	// No default: an unset --type keeps the forwarding's current type, and a
@@ -511,9 +521,11 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	id, err := parseID(args[1])
-	if err != nil {
-		return err
+	id := 0
+	if len(args) > 1 {
+		if id, err = parseID(args[1]); err != nil {
+			return err
+		}
 	}
 
 	// A --type that is not masked rules out --title and --meta before the
@@ -539,15 +551,23 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 	}
 
 	// Fetch current entry so unset flags preserve existing values (type, title, meta).
-	getStop := out.Spin("Fetching URL forwarding…")
-	current, err := client.SDK().URLForwardings.GetURLForwardingByID(cmd.Context(),
-		&coreapigo.GetURLForwardingByIDRequest{DomainName: domain, ID: id})
-	getStop()
-	if cmdutil.IsNotFound(err) {
-		return forwardingNotFound(err, id, domain)
-	}
-	if err != nil {
-		return err
+	var current *coreapigo.URLForwardingResponse
+	if id == 0 {
+		if current, err = byHost(cmd, domain, updateHost); err != nil {
+			return err
+		}
+		id = *current.ID
+	} else {
+		getStop := out.Spin("Fetching URL forwarding…")
+		current, err = client.SDK().URLForwardings.GetURLForwardingByID(cmd.Context(),
+			&coreapigo.GetURLForwardingByIDRequest{DomainName: domain, ID: id})
+		getStop()
+		if cmdutil.IsNotFound(err) {
+			return forwardingNotFound(err, id, domain)
+		}
+		if err != nil {
+			return err
+		}
 	}
 
 	if updateForwardsTo == "" {
@@ -724,11 +744,24 @@ func runDelete(cmd *cobra.Command, args []string) error {
 	// --if-exists, which skips it and deletes the rest. One ID is one GET;
 	// several, or any under --if-exists, are found in one list of the
 	// domain's forwardings.
-	stop := out.Spin("Fetching URL forwarding…")
-	currents, err := forwardingsByID(cmd, domain, ids)
-	stop()
-	if err != nil {
-		return err
+	var currents []*coreapigo.URLForwardingResponse
+	if len(ids) == 0 {
+		current, err := byHost(cmd, domain, deleteHost)
+		if _, none := errors.AsType[*noForwardingError](err); none && deleteIfExists {
+			out.Unchanged(fmt.Sprintf("There is %s: nothing to delete", err))
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		ids, currents = []int{*current.ID}, []*coreapigo.URLForwardingResponse{current}
+	} else {
+		stop := out.Spin("Fetching URL forwarding…")
+		currents, err = forwardingsByID(cmd, domain, ids)
+		stop()
+		if err != nil {
+			return err
+		}
 	}
 	var present, absent []int
 	var summaries []string

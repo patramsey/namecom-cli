@@ -73,17 +73,17 @@ func TestConfirms_MatchesBehaviour(t *testing.T) {
 	}
 }
 
-// TestConfirms_MatchesREADME: the README's list of the writes that ask, which
+// TestConfirms_MatchesDocs: docs/scripting.md's list of the writes that ask, which
 // covers the ones that only sometimes do, names the commands marked so.
-func TestConfirms_MatchesREADME(t *testing.T) {
-	raw, err := os.ReadFile("../README.md")
+func TestConfirms_MatchesDocs(t *testing.T) {
+	raw, err := os.ReadFile("../docs/scripting.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, list, ok := strings.Cut(strings.ReplaceAll(string(raw), "\r\n", "\n"), "**Confirmations.**")
+	_, list, ok := strings.Cut(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n## Confirmations\n")
 	list, _, ok2 := strings.Cut(list, "In a script or a pipe")
 	if !ok || !ok2 {
-		t.Fatal("the README's Confirmations section moved")
+		t.Fatal("docs/scripting.md's Confirmations section moved")
 	}
 	documented := map[string]bool{}
 	for _, m := range regexp.MustCompile("`([^`]+)`").FindAllStringSubmatch(list, -1) {
@@ -94,7 +94,7 @@ func TestConfirms_MatchesREADME(t *testing.T) {
 	}
 	eachCommand(func(path string, c *cobra.Command) {
 		if cmdutil.Confirms(c) != documented[path] {
-			t.Errorf("%s: marked as confirming: %v; in the README's Confirmations list: %v", path, cmdutil.Confirms(c), documented[path])
+			t.Errorf("%s: marked as confirming: %v; in docs/scripting.md's Confirmations list: %v", path, cmdutil.Confirms(c), documented[path])
 		}
 	})
 }
