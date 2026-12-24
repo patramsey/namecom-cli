@@ -9,6 +9,11 @@ Releases before `0.2.0` predate this file. Their notes are on the
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-23
+
+Fixes commands acting on a whole domain when given a name under it, such as
+`www.example.com`.
+
 Output a script might notice:
 
 - A subdomain given as the domain, such as `www.example.com`, is a usage
@@ -3196,7 +3201,8 @@ and no command changes what it sends to the API.
   [#9](https://github.com/patramsey/namecom-cli/pull/9) and
   [#10](https://github.com/patramsey/namecom-cli/pull/10) for the commits.
 
-[Unreleased]: https://github.com/patramsey/namecom-cli/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/patramsey/namecom-cli/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/patramsey/namecom-cli/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/patramsey/namecom-cli/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/patramsey/namecom-cli/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/patramsey/namecom-cli/compare/v0.6.1...v0.7.0
