@@ -98,7 +98,7 @@ type syncResult struct {
 
 func runSync(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}

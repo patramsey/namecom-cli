@@ -9,6 +9,20 @@ Releases before `0.2.0` predate this file. Their notes are on the
 
 ## [Unreleased]
 
+Output a script might notice:
+
+- A subdomain given as the domain, such as `www.example.com`, is a usage
+  error (exit 2) in commands on a domain in your account. They used to act
+  on `example.com`.
+
+### Fixed
+- `dns create www.example.com --type A ...` made its record at the root of
+  `example.com`, and `dns sync www.example.com --prune` could delete from the
+  whole zone: the API takes a name under a domain for the domain. Commands
+  on a domain in your account, `set-ns`, `lock` and `renew` among them, now
+  refuse the name, and those with `--host` say what to pass. A name that
+  looks like a subdomain costs one extra read; others cost none.
+
 ## [0.8.0] - 2026-12-22
 
 DNS records can be edited without an ID, undone, and checked against the

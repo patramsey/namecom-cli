@@ -260,7 +260,7 @@ func init() {
 
 func runList(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}
@@ -422,7 +422,7 @@ func runList(cmd *cobra.Command, args []string) error {
 func runCreate(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}
@@ -558,7 +558,7 @@ func runCreate(cmd *cobra.Command, args []string) error {
 func runUpdate(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}
@@ -759,7 +759,7 @@ func printUpdated(out *output.Config, rec *coreapigo.Record, changed bool, msg s
 func runDelete(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}
@@ -961,7 +961,7 @@ func recordNotFound(err error, id int, domain string) error {
 
 func runExport(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}
@@ -1028,7 +1028,7 @@ func exportFormat(cmd *cobra.Command, domain string) error {
 func runImport(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}

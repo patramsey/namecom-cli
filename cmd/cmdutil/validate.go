@@ -611,7 +611,7 @@ func ToggleNArgs(cmd *cobra.Command, args []string) error {
 // ToggleArgs parses the arguments of the domain toggles (lock, autorenew,
 // privacy): on|off and one or more domains, the on|off first or last —
 // `lock on example.com` or `lock example.com on`. The two cannot be confused,
-// since no domain is "on" or "off". The domains go through DomainArgs, so "-"
+// since no domain is "on" or "off". The domains go through OwnedDomainArgs, so "-"
 // reads them from stdin (#244).
 //
 // Only `<on|off> <domain>` used to work. Every other command takes the domain
@@ -631,7 +631,7 @@ func ToggleArgs(cmd *cobra.Command, args []string) (enable bool, domains []strin
 		}
 		return false, nil, usagef("expected 'on' or 'off', got %q", bad)
 	}
-	domains, err = DomainArgs(cmd, rest)
+	domains, err = OwnedDomainArgs(cmd, rest)
 	return enable, domains, err
 }
 

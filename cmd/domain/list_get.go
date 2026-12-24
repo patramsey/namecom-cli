@@ -461,7 +461,7 @@ func runGet(cmd *cobra.Command, args []string) error {
 	// out to hold — are a list (#244), so their output is the {"data": [...]}
 	// every list prints (#240).
 	list := len(args) != 1 || args[0] == cmdutil.StdinArg
-	domains, err := cmdutil.DomainArgs(cmd, args)
+	domains, err := cmdutil.OwnedDomainArgs(cmd, args)
 	if err != nil {
 		return err
 	}

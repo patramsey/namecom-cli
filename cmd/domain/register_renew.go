@@ -690,7 +690,7 @@ func registerForm(domainName, quote string) error {
 func runRenew(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
-	domainName, err := cmdutil.DomainArg(args, 0)
+	domainName, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}
