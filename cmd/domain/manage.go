@@ -420,7 +420,7 @@ func nsFromArgs(extra []string) []string {
 func runSetNS(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}
@@ -568,7 +568,7 @@ func runContactsGet(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
 
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}
@@ -722,7 +722,7 @@ func runContactsSet(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
 
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}
@@ -860,7 +860,7 @@ func runAuthCode(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
 
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}
@@ -917,7 +917,7 @@ func runPricing(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
 
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}
@@ -1094,7 +1094,7 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
 
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}

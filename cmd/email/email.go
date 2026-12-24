@@ -141,7 +141,7 @@ var listPage, listLimit int
 func runList(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}
@@ -241,7 +241,7 @@ func runGet(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
 
-	domain, mailbox, err := mailboxArgs(args)
+	domain, mailbox, err := mailboxArgs(cmd, args)
 	if err != nil {
 		return err
 	}
@@ -287,7 +287,7 @@ func runGet(cmd *cobra.Command, args []string) error {
 func runCreate(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
-	domain, mailbox, err := mailboxArgs(args)
+	domain, mailbox, err := mailboxArgs(cmd, args)
 	if err != nil {
 		return err
 	}
@@ -474,7 +474,7 @@ func derefStr(s *string) string {
 func runUpdate(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
-	domain, mailbox, err := mailboxArgs(args)
+	domain, mailbox, err := mailboxArgs(cmd, args)
 	if err != nil {
 		return err
 	}
@@ -566,7 +566,7 @@ func unchangedMsg(box, domain, to string) string {
 func runDelete(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
-	domain, mailbox, err := mailboxArgs(args)
+	domain, mailbox, err := mailboxArgs(cmd, args)
 	if err != nil {
 		return err
 	}
@@ -635,8 +635,8 @@ func runDelete(cmd *cobra.Command, args []string) error {
 // mailboxArgs is the <domain> <mailbox> every command but list takes, both
 // checked before any request. A mailbox of "*", "/" or ".." reached the
 // path, and came back an HTML 403 reported as an auth failure (#361).
-func mailboxArgs(args []string) (domain, mailbox string, err error) {
-	if domain, err = cmdutil.DomainArg(args, 0); err != nil {
+func mailboxArgs(cmd *cobra.Command, args []string) (domain, mailbox string, err error) {
+	if domain, err = cmdutil.OwnedDomainArg(cmd, args, 0); err != nil {
 		return "", "", err
 	}
 	if err = cmdutil.ValidEmailLocalPart(args[1], "mailbox"); err != nil {

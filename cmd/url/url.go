@@ -174,7 +174,7 @@ var listPage, listLimit int
 func runList(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}
@@ -281,7 +281,7 @@ func runGet(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}
@@ -327,7 +327,7 @@ func runGet(cmd *cobra.Command, args []string) error {
 func runCreate(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}
@@ -506,7 +506,7 @@ func runCreate(cmd *cobra.Command, args []string) error {
 func runUpdate(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}
@@ -699,7 +699,7 @@ func printUpdated(out *output.Config, entry *coreapigo.URLForwardingResponse, ch
 func runDelete(cmd *cobra.Command, args []string) error {
 	out := cmdutil.Out(cmd)
 	client := cmdutil.APIClient(cmd)
-	domain, err := cmdutil.DomainArg(args, 0)
+	domain, err := cmdutil.OwnedDomainArg(cmd, args, 0)
 	if err != nil {
 		return err
 	}
