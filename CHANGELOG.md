@@ -9,6 +9,17 @@ Releases before `0.2.0` predate this file. Their notes are on the
 
 ## [Unreleased]
 
+Output a script might notice:
+
+- `domain set-ns` names the nameservers the domain ended up with. For
+  name.com's aliases, such as `ns1.name.com`, those are the ones it assigned.
+
+### Fixed
+- `domain set-ns` with name.com's aliases reported the aliases instead of the
+  nameservers assigned for them, such as `ns1abc.name.com`. A dry run, or a
+  change to several domains, also did not see that a domain already had them,
+  so several were sent again and reported as changed.
+
 ## [0.9.0] - 2026-12-23
 
 Renews and sets nameservers for several domains at once, picks URL forwards

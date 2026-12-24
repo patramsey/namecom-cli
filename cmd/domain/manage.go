@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -363,6 +364,9 @@ once and changed in order; the first failure stops the rest.
 DNS records hosted at name.com stop answering for a domain once it points at
 other nameservers.
 
+ns1.name.com to ns4.name.com are aliases: name.com assigns the domain
+nameservers such as ns1abc.name.com in their place, and the result names those.
+
 --dry-run reads the domain: it names the nameservers being replaced, and
 says when the domain already has the ones given.`,
 	Example: `  namecom domain set-ns example.com --ns ns1.name.com,ns2.name.com
@@ -465,7 +469,7 @@ func runSetNS(cmd *cobra.Command, args []string) error {
 	}
 	if current != nil {
 		now := normalNameservers(current.Nameservers)
-		if sameNameservers(now, ns) {
+		if usesNameservers(now, ns) {
 			out.Unchanged(fmt.Sprintf("%s already uses %s; nothing to change", domain, strings.Join(now, ", ")))
 			return nil
 		}
@@ -477,6 +481,7 @@ func runSetNS(cmd *cobra.Command, args []string) error {
 	// DomainName is the path parameter and is not marshaled, so previewing
 	// this value previews exactly the body sent.
 	body := coreapigo.DomainsSetNameserversBody{DomainName: domain, Nameservers: ns}
+	var result string
 	sent, err := cmdutil.RunWrite(cmd, cmdutil.Write[coreapigo.DomainsSetNameserversBody]{
 		Method: "POST",
 		Path:   fmt.Sprintf("/core/v1/domains/%s:setNameservers", domain),
@@ -484,13 +489,16 @@ func runSetNS(cmd *cobra.Command, args []string) error {
 		Prompt: setNSPrompt(body),
 		Spin:   "Updating nameservers…",
 	}, func(ctx context.Context, body coreapigo.DomainsSetNameserversBody) error {
-		_, err := client.SDK().Domains.SetNameservers(ctx, &body)
+		resp, err := client.SDK().Domains.SetNameservers(ctx, &body)
+		if err == nil {
+			result = nameserversSet(resp, ns)
+		}
 		return err
 	})
 	if err != nil || !sent {
 		return err
 	}
-	out.Success(fmt.Sprintf("Set nameservers for %s: %s", domain, strings.Join(ns, ", ")))
+	out.Success(fmt.Sprintf("Set nameservers for %s: %s", domain, result))
 	out.Hint("DNS propagation typically takes a few minutes to a few hours")
 	return nil
 }
@@ -507,20 +515,60 @@ func normalNameservers(nameservers []string) []string {
 	return out
 }
 
-// sameNameservers reports whether a and b, both normalised, name the same
-// nameservers. Order is ignored: the registry does not query them in order.
-func sameNameservers(a, b []string) bool {
-	if len(a) != len(b) {
+// assignedNameserver matches the nameservers name.com puts in place of its
+// aliases: a domain set to ns1.name.com comes back on, say, ns1vwx.name.com.
+var assignedNameserver = regexp.MustCompile(`^(ns[0-9]+)[a-z]{3}\.name\.com$`)
+
+// usesNameservers reports whether a domain on now already has what want asks
+// for, both normalised. A name.com alias in want is met by the nameserver
+// assigned for it; without that, setting the aliases again never found
+// anything already done. Order is ignored: the registry does not query them
+// in order.
+func usesNameservers(now, want []string) bool {
+	if len(now) != len(want) {
 		return false
 	}
-	sa, sb := slices.Clone(a), slices.Clone(b)
-	slices.Sort(sa)
-	slices.Sort(sb)
-	return slices.Equal(sa, sb)
+	// Exact names first, so an alias does not take one that is also asked for
+	// by its own name.
+	left := slices.Clone(now)
+	var aliases []string
+	for _, w := range want {
+		if i := slices.Index(left, w); i >= 0 {
+			left = slices.Delete(left, i, i+1)
+		} else {
+			aliases = append(aliases, w)
+		}
+	}
+	for _, w := range aliases {
+		i := slices.IndexFunc(left, func(n string) bool {
+			m := assignedNameserver.FindStringSubmatch(n)
+			return m != nil && m[1]+".name.com" == w
+		})
+		if i < 0 {
+			return false
+		}
+		left = slices.Delete(left, i, i+1)
+	}
+	return true
 }
 
-// setNSPrompt asks before replacing a domain's nameservers, naming the ones
-// being sent: a typo here takes the whole domain offline.
+// nameserversSet is the nameservers a domain ended up with, from the reply to
+// the change: name.com assigns its own in place of its aliases, and the
+// result named the aliases sent.
+func nameserversSet(d *coreapigo.DomainResponsePayload, sent []string) string {
+	list := strings.Join(sent, ", ")
+	if d == nil {
+		return list
+	}
+	got := normalNameservers(d.Nameservers)
+	for _, n := range got {
+		if !slices.Contains(sent, n) {
+			return fmt.Sprintf("%s (assigned for %s)", strings.Join(got, ", "), list)
+		}
+	}
+	return list
+}
+
 // runSetNSMany gives several domains the same nameservers, in the order and
 // with the output of the toggles: see runToggle. Reading them all first also
 // means that a name that is not a domain in the account — a nameserver left
@@ -553,8 +601,8 @@ func runSetNSMany(cmd *cobra.Command, args, ns []string) error {
 		if currents[i] != nil {
 			now = normalNameservers(currents[i].Nameservers)
 		}
-		if sameNameservers(now, ns) {
-			res.Add(output.ResultItem{Domain: d, Message: fmt.Sprintf("%s already uses %s; nothing to change", d, list)})
+		if usesNameservers(now, ns) {
+			res.Add(output.ResultItem{Domain: d, Message: fmt.Sprintf("%s already uses %s; nothing to change", d, strings.Join(now, ", "))})
 			continue
 		}
 		line := d
@@ -583,15 +631,23 @@ func runSetNSMany(cmd *cobra.Command, args, ns []string) error {
 			out.Note(l)
 		}
 	}
+	var results []string // for each domain changed
 	done, err := cmdutil.RunWrites(cmd, prompt, writes, func(ctx context.Context, body coreapigo.DomainsSetNameserversBody) error {
-		_, err := client.SDK().Domains.SetNameservers(ctx, &body)
+		resp, err := client.SDK().Domains.SetNameservers(ctx, &body)
+		if err == nil {
+			results = append(results, nameserversSet(resp, ns))
+		}
 		return err
 	})
 	if cmdutil.IsDryRun(cmd) {
 		return err
 	}
-	for _, d := range pending[:done] {
-		res.Add(output.ResultItem{Domain: d, Changed: true, Message: fmt.Sprintf("Set nameservers for %s: %s", d, list)})
+	for i, d := range pending[:done] {
+		res.Add(output.ResultItem{Domain: d, Changed: true, Message: fmt.Sprintf("Set nameservers for %s: %s", d, results[i])})
+	}
+	// Domains can be assigned different ones; the total then names those sent.
+	if len(slices.Compact(slices.Clone(results))) == 1 {
+		list = results[0]
 	}
 	res.Print(fmt.Sprintf("Set nameservers for %s: %s", output.Plural(done, "domain"), list))
 	if err != nil {
@@ -604,6 +660,8 @@ func runSetNSMany(cmd *cobra.Command, args, ns []string) error {
 	return nil
 }
 
+// setNSPrompt asks before replacing a domain's nameservers, naming the ones
+// being sent: a typo here takes the whole domain offline.
 func setNSPrompt(body coreapigo.DomainsSetNameserversBody) string {
 	return fmt.Sprintf("Set nameservers for %s to %s? The domain stops resolving if these are wrong.",
 		body.DomainName, strings.Join(body.Nameservers, ", "))
