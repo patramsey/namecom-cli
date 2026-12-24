@@ -9,6 +9,11 @@ Releases before `0.2.0` predate this file. Their notes are on the
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-23
+
+Fixes what `domain set-ns` reports for name.com's alias nameservers, such as
+`ns1.name.com`.
+
 Output a script might notice:
 
 - `domain set-ns` names the nameservers the domain ended up with. For
@@ -3256,7 +3261,8 @@ and no command changes what it sends to the API.
   [#9](https://github.com/patramsey/namecom-cli/pull/9) and
   [#10](https://github.com/patramsey/namecom-cli/pull/10) for the commits.
 
-[Unreleased]: https://github.com/patramsey/namecom-cli/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/patramsey/namecom-cli/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/patramsey/namecom-cli/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/patramsey/namecom-cli/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/patramsey/namecom-cli/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/patramsey/namecom-cli/compare/v0.7.1...v0.8.0
