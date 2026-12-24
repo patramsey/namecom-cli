@@ -7,8 +7,10 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -174,23 +176,26 @@ func (s *Server) Queries() []string {
 func (s *Server) start(t testing.TB) {
 	t.Helper()
 	var lc net.ListenConfig
-	for range 20 {
-		l, err := lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatalf("dnstest: %v", err)
-		}
-		_, s.port, _ = net.SplitHostPort(l.Addr().String())
-		pc, err := lc.ListenPacket(context.Background(), "udp", net.JoinHostPort("127.0.0.1", s.port))
-		if err != nil { // the port is taken for UDP
+	var err error
+	port := "0"
+	for range 100 {
+		var l net.Listener
+		if l, err = lc.Listen(context.Background(), "tcp", net.JoinHostPort("127.0.0.1", port)); err == nil {
+			_, s.port, _ = net.SplitHostPort(l.Addr().String())
+			var pc net.PacketConn
+			if pc, err = lc.ListenPacket(context.Background(), "udp", l.Addr().String()); err == nil {
+				t.Cleanup(func() { _ = l.Close(); _ = pc.Close() })
+				go s.serveUDP(pc)
+				go s.serveTCP(l)
+				return
+			}
 			_ = l.Close()
-			continue
 		}
-		t.Cleanup(func() { _ = l.Close(); _ = pc.Close() })
-		go s.serveUDP(pc)
-		go s.serveTCP(l)
-		return
+		// Not the system's next choice again: Windows hands ports out in
+		// order and reserves blocks of them, so a run of them can all fail.
+		port = strconv.Itoa(10000 + rand.IntN(50000)) //nolint:gosec // picks a test port
 	}
-	t.Fatal("dnstest: no port free for both UDP and TCP")
+	t.Fatalf("dnstest: no port free for both UDP and TCP: %v", err)
 }
 
 func (s *Server) serveUDP(pc net.PacketConn) {
