@@ -9,6 +9,10 @@ Releases before `0.2.0` predate this file. Their notes are on the
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-26
+
+Fixes `domain requirements` for TLDs such as `.eu`.
+
 ### Fixed
 - `domain requirements` works for TLDs without registration fields of their
   own, such as `.eu`, `.jp` and `.si`. It failed with "unexpected response from
@@ -3266,7 +3270,8 @@ and no command changes what it sends to the API.
   [#9](https://github.com/patramsey/namecom-cli/pull/9) and
   [#10](https://github.com/patramsey/namecom-cli/pull/10) for the commits.
 
-[Unreleased]: https://github.com/patramsey/namecom-cli/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/patramsey/namecom-cli/compare/v0.9.2...HEAD
+[0.9.2]: https://github.com/patramsey/namecom-cli/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/patramsey/namecom-cli/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/patramsey/namecom-cli/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/patramsey/namecom-cli/compare/v0.8.0...v0.8.1
