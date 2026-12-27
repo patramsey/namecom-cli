@@ -77,7 +77,11 @@ func (c finalResponseClient) Do(req *http.Request) (*http.Response, error) {
 	if sdkRetrierSleepsOn(resp.StatusCode) {
 		return nil, decodeSDKError(resp)
 	}
-	return rejectNullBody(resp)
+	resp, err = rejectNullBody(resp)
+	if err != nil {
+		return nil, err
+	}
+	return objectFields(req, resp)
 }
 
 // nullPeek bounds how far rejectNullBody reads into a 2xx body. A JSON null

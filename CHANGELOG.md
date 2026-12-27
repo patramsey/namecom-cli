@@ -9,6 +9,11 @@ Releases before `0.2.0` predate this file. Their notes are on the
 
 ## [Unreleased]
 
+### Fixed
+- `domain requirements` works for TLDs without registration fields of their
+  own, such as `.eu`, `.jp` and `.si`. It failed with "unexpected response from
+  the API", because the API sends their empty `fields` as a list.
+
 ## [0.9.1] - 2026-12-23
 
 Fixes what `domain set-ns` reports for name.com's alias nameservers, such as
